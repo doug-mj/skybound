@@ -13,7 +13,10 @@
         <div class="brand">
           <p class="eyebrow level-line">
             <span id="level-label">LEVEL 01</span>
-            <span class="coin coin-badge" id="coin-badge" role="img" aria-label="All coins collected" title="All coins collected" hidden></span>
+            <span class="coins" id="coins" title="Coins this run">
+              <span class="coin" aria-hidden="true"></span>
+              <span id="coin-count">0 / 0</span><span class="visually-hidden"> coins</span><span class="visually-hidden" id="coin-badge" hidden>, all collected before</span>
+            </span>
           </p>
           <h1>Skybound</h1>
         </div>
@@ -21,14 +24,13 @@
           <span class="eyebrow">TIME</span>
           <span id="timer">0:00.00</span>
           <span class="best">BEST <span id="best-time">--:--.--</span></span>
-          <span class="coins"><span class="coin" aria-hidden="true"></span> <span id="coin-count">0 / 0</span><span class="visually-hidden"> coins</span></span>
         </div>
       </header>
 
       <section class="panel" id="panel" aria-labelledby="panel-title">
         <p class="eyebrow" id="panel-label">THE DRIFTING ISLES</p>
         <h2 id="panel-title" tabindex="-1">Cross the sky.</h2>
-        <p id="panel-description">Leap between floating islands and reach the golden portal.</p>
+        <p id="panel-description">Leap between floating islands toward the great tree ahead and reach the golden portal.</p>
         <p class="panel-time" id="panel-time" hidden></p>
         <button id="play" type="button">Start exploring <span aria-hidden="true">&rarr;</span></button>
       </section>
@@ -38,7 +40,16 @@
         <span><kbd>Space</kbd> Jump</span>
         <span><kbd>Q</kbd> / <kbd>E</kbd> Rotate camera</span>
         <span><kbd>R</kbd> Restart</span>
+        <span><kbd>M</kbd> Mute</span>
       </footer>
+      <button class="sound" id="sound" type="button" aria-pressed="false" title="Mute sound (M)">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />
+          <path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          <path class="cross" d="M16 9l6 6M22 9l-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </svg>
+        <span class="visually-hidden">Mute sound</span>
+      </button>
       <p class="visually-hidden" id="status" role="status"></p>
       <noscript>Skybound needs JavaScript to run.</noscript>
     </main>

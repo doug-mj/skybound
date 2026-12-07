@@ -17,20 +17,29 @@ function ring(angle, radius) {
   return { x: Math.round(Math.sin(radians) * radius * 100) / 100, z: Math.round(Math.cos(radians) * radius * 100) / 100 };
 }
 
+// The great tree from the Spire, and the dead, burning tree the storm has struck. Both appear in more
+// than one level: the story runs from the living tree's crown, across the Jelly Drift, to the burning summit.
+const SPIRE_TREE = { kind: 'tree', radius: 1.6 };
+const STORM_TREE = { kind: 'deadTree', x: 0, z: 0, radius: 1.75, bottom: -10, top: 31.6, summit: true };
+
 export const levels = [
   {
     name: 'The Drifting Isles',
+    // Natural island colours; see DEFAULT_TERRAIN in terrain.js for the fields.
+    terrain: {},
+    // Scenery only: the great tree you'll climb in the Spire looms ahead, beyond the portal.
+    scenery: [{ ...SPIRE_TREE, x: 8, z: -56, bottom: -45, top: 31 }],
     islands: [
-      { x: 0, z: 2, top: 0, width: 6.4, depth: 6, color: 0x93db91 },
-      { x: 0, z: -3.4, top: 1.4, width: 4.4, depth: 4, color: 0x71d4ae,
+      { x: 0, z: 2, top: 0, width: 6.4, depth: 6 },
+      { x: 0, z: -3.4, top: 1.4, width: 4.4, depth: 4,
         motion: { x: 0.6, y: 0.2, period: 5, phase: 0 } },
-      { x: 2.1, z: -7.8, top: 2.85, width: 4, depth: 4.1, color: 0xbadf84,
+      { x: 2.1, z: -7.8, top: 2.85, width: 4, depth: 4.1,
         motion: { x: 0.7, y: 0.25, period: 6, phase: 1.2 } },
-      { x: 0, z: -12.3, top: 4.3, width: 4.2, depth: 4.2, color: 0xffca7b,
+      { x: 0, z: -12.3, top: 4.3, width: 4.2, depth: 4.2,
         motion: { x: 0.65, y: 0.2, period: 5.5, phase: 2.4 } },
-      { x: -1.9, z: -16.8, top: 5.8, width: 4.4, depth: 4.2, color: 0xe9a4ae,
+      { x: -1.9, z: -16.8, top: 5.8, width: 4.4, depth: 4.2,
         motion: { x: 0.7, y: 0.25, period: 6.5, phase: 3.6 } },
-      { x: 0, z: -22, top: 7.3, width: 6.2, depth: 5.5, color: 0x9dd6aa },
+      { x: 0, z: -22, top: 7.3, width: 6.2, depth: 5.5 },
     ],
     // Coins either ride an island (`on`, with x/y/z offsets from its centre and surface) or hang at a
     // fixed point between two islands (`between` names the jump they sit on, for the tests).
@@ -46,38 +55,39 @@ export const levels = [
   },
   {
     name: 'The Spire',
+    terrain: { grass: [0x86b765, 0x95c070, 0x79a95c], soil: 0x7a5536, rock: [0x8d9097, 0x7b7f87, 0x9a9ca0], flowers: [0xffffff, 0xc9a6ff] },
     intro: {
       title: 'The Spire awaits.',
-      description: 'Islands spiral up around a stone spire. Press Q or E to turn the camera and find the way.',
+      description: 'Islands spiral up around a giant ancient tree. Press Q or E to turn the camera and find the way.',
       play: 'Climb the Spire →',
     },
-    // Islands spiral counter-clockwise (seen from above) around a solid spire, so the
-    // default camera loses sight of the route behind the spire and on the way back.
-    tower: { x: 0, z: 0, half: 1.4, bottom: -8, top: 31 },
+    // Islands spiral counter-clockwise (seen from above) around a giant tree whose solid trunk
+    // hides the route behind it and on the way back from the default camera.
+    tower: { ...SPIRE_TREE, x: 0, z: 0, bottom: -8, top: 31 },
     islands: [
-      { x: 0, z: 6.4, top: 0, width: 5, depth: 3.4, color: 0x93db91 },
-      { ...ring(45, 4.6), top: 1.5, width: 2, depth: 2, color: 0x71d4ae },
-      { ...ring(90, 4.6), top: 3, width: 1.9, depth: 1.9, color: 0xbadf84 },
-      { ...ring(135, 4.6), top: 4.5, width: 1.8, depth: 1.8, color: 0xffca7b,
+      { x: 0, z: 6.4, top: 0, width: 5, depth: 3.4 },
+      { ...ring(45, 4.6), top: 1.5, width: 2, depth: 2 },
+      { ...ring(90, 4.6), top: 3, width: 1.9, depth: 1.9 },
+      { ...ring(135, 4.6), top: 4.5, width: 1.8, depth: 1.8,
         motion: { x: 0.6, period: 4, phase: 0 } },
-      { ...ring(180, 4.6), top: 6, width: 2.2, depth: 2, color: 0xe9a4ae },
-      { ...ring(225, 4.8), top: 7.7, width: 1.7, depth: 1.7, color: 0x9dd6aa },
-      { ...ring(270, 4.8), top: 9.4, width: 1.7, depth: 1.7, color: 0x71d4ae,
+      { ...ring(180, 4.6), top: 6, width: 2.2, depth: 2 },
+      { ...ring(225, 4.8), top: 7.7, width: 1.7, depth: 1.7 },
+      { ...ring(270, 4.8), top: 9.4, width: 1.7, depth: 1.7,
         motion: { z: 0.7, period: 3.6, phase: 1 } },
-      { ...ring(315, 4.8), top: 11.1, width: 1.7, depth: 1.7, color: 0xbadf84 },
-      { ...ring(360, 5.2), top: 12.9, width: 2, depth: 1.8, color: 0xffca7b },
-      { ...ring(45, 5.2), top: 14.8, width: 1.5, depth: 1.5, color: 0xe9a4ae,
+      { ...ring(315, 4.8), top: 11.1, width: 1.7, depth: 1.7 },
+      { ...ring(360, 5.2), top: 12.9, width: 2, depth: 1.8 },
+      { ...ring(45, 5.2), top: 14.8, width: 1.5, depth: 1.5,
         motion: { z: 0.8, period: 3.2, phase: 0 } },
-      { ...ring(90, 5.2), top: 16.6, width: 1.6, depth: 1.6, color: 0x9dd6aa,
+      { ...ring(90, 5.2), top: 16.6, width: 1.6, depth: 1.6,
         motion: { y: 0.9, period: 3, phase: 0 } },
-      { ...ring(135, 5.2), top: 18.4, width: 1.4, depth: 1.4, color: 0x71d4ae },
-      { ...ring(180, 5.2), top: 20.2, width: 1.5, depth: 1.5, color: 0xbadf84,
+      { ...ring(135, 5.2), top: 18.4, width: 1.4, depth: 1.4 },
+      { ...ring(180, 5.2), top: 20.2, width: 1.5, depth: 1.5,
         motion: { x: 1.1, period: 3.4, phase: 0.5 } },
-      { x: -5, z: -4.5, top: 21.2, width: 1.4, depth: 1.4, color: 0xffca7b },
-      { x: -5.4, z: -0.6, top: 23, width: 1.4, depth: 1.4, color: 0xe9a4ae,
+      { x: -5, z: -4.5, top: 21.2, width: 1.4, depth: 1.4 },
+      { x: -5.4, z: -0.6, top: 23, width: 1.4, depth: 1.4,
         motion: { z: 0.9, y: 0.35, period: 3, phase: 2 } },
-      { ...ring(315, 5.6), top: 24.9, width: 1.4, depth: 1.4, color: 0x9dd6aa },
-      { x: 0.6, z: 6, top: 26.8, width: 3.6, depth: 2.8, color: 0xffca7b },
+      { ...ring(315, 5.6), top: 24.9, width: 1.4, depth: 1.4 },
+      { x: 0.6, z: 6, top: 26.8, width: 3.6, depth: 2.8 },
     ],
     coins: [
       { on: 0, x: -1.6, y: 0.7, z: 0.8 },
@@ -93,33 +103,40 @@ export const levels = [
   },
   {
     name: 'The Jelly Drift',
+    terrain: { grass: [0x7fa556, 0x8cae5c, 0x739a50], soil: 0x7d4a33, rock: [0x9a6d5a, 0x87604f, 0xa87a63], flowers: [0xffd0e0, 0xffb36b] },
     intro: {
       title: 'Dusk falls.',
-      description: 'Glowing sky jellies patrol the islands ahead. One touch sends you back to the start.',
+      description: 'Leave the great tree\'s crown and cross toward the burning tree on the horizon. Glowing sky jellies patrol the way. One touch sends you back to the start.',
       play: 'Into the dusk →',
     },
     sky: { background: 0xd98f86, hemisphere: [0xffc59a, 0x4b3a6e], sun: 0xffa865, clouds: 0xf6c1b0 },
+    // The sky darkens into the storm as you near the portal (see `skyProgress`).
+    skyEnd: { background: 0x1e1b29, hemisphere: [0x7a74a0, 0x120f1a], sun: 0xc0805e, clouds: 0x3a3548, fog: [15, 62], storm: true },
+    // You set off from the crown of the Spire's tree: the start island sits in its canopy.
+    tower: { ...SPIRE_TREE, x: 5.6, z: -1, bottom: -40, top: 1 },
+    // Scenery only: the burning tree you'll climb next, waiting beyond the portal.
+    scenery: [{ ...STORM_TREE, x: 4, z: -56 }],
     // Islands zigzag left and right as they climb, so most jumps are sideways across the view.
     islands: [
-      { x: 0, z: 2, top: 0, width: 5, depth: 4, color: 0xf2a679 },
-      { x: -3, z: -2.2, top: 1.4, width: 2, depth: 2, color: 0xe58fa0 },
-      { x: -3.4, z: -6, top: 2.9, width: 1.8, depth: 1.8, color: 0xc79be0,
+      { x: 0, z: 2, top: 0, width: 5, depth: 4 },
+      { x: -3, z: -2.2, top: 1.4, width: 2, depth: 2 },
+      { x: -3.4, z: -6, top: 2.9, width: 1.8, depth: 1.8,
         motion: { x: 0.8, period: 3.6, phase: 0 } },
-      { x: 0.4, z: -7.6, top: 4.5, width: 2, depth: 1.8, color: 0xffc46b },
-      { x: 4.2, z: -8, top: 5.9, width: 1.8, depth: 1.8, color: 0x9fb0e8,
+      { x: 0.4, z: -7.6, top: 4.5, width: 2, depth: 1.8 },
+      { x: 4.2, z: -8, top: 5.9, width: 1.8, depth: 1.8,
         motion: { y: 0.6, period: 3.2, phase: 1 } },
-      { x: 4.4, z: -11.8, top: 7.5, width: 2.2, depth: 2.2, color: 0xf2a679 },
-      { x: 0.8, z: -13.6, top: 9, width: 1.6, depth: 1.6, color: 0xe58fa0,
+      { x: 4.4, z: -11.8, top: 7.5, width: 2.2, depth: 2.2 },
+      { x: 0.8, z: -13.6, top: 9, width: 1.6, depth: 1.6,
         motion: { z: 0.8, period: 3.4, phase: 2 } },
-      { x: -2.8, z: -14.2, top: 10.5, width: 1.7, depth: 1.7, color: 0xc79be0 },
-      { x: -3, z: -18, top: 12.1, width: 2.2, depth: 2.2, color: 0xffc46b },
-      { x: 0.6, z: -19.8, top: 13.6, width: 1.5, depth: 1.5, color: 0x9fb0e8,
+      { x: -2.8, z: -14.2, top: 10.5, width: 1.7, depth: 1.7 },
+      { x: -3, z: -18, top: 12.1, width: 2.2, depth: 2.2 },
+      { x: 0.6, z: -19.8, top: 13.6, width: 1.5, depth: 1.5,
         motion: { x: 0.9, period: 3, phase: 0.5 } },
-      { x: 4.2, z: -20.4, top: 15.2, width: 1.6, depth: 1.6, color: 0xf2a679 },
-      { x: 4, z: -24.2, top: 16.6, width: 1.6, depth: 1.6, color: 0xe58fa0,
+      { x: 4.2, z: -20.4, top: 15.2, width: 1.6, depth: 1.6 },
+      { x: 4, z: -24.2, top: 16.6, width: 1.6, depth: 1.6,
         motion: { y: 0.6, period: 2.8, phase: 0 } },
-      { x: 0.4, z: -26, top: 18.1, width: 1.5, depth: 1.5, color: 0xc79be0 },
-      { x: -3.4, z: -28.6, top: 19.6, width: 3.6, depth: 3, color: 0xffc46b },
+      { x: 0.4, z: -26, top: 18.1, width: 1.5, depth: 1.5 },
+      { x: -3.4, z: -28.6, top: 19.6, width: 3.6, depth: 3 },
     ],
     // Patrols sweep across gaps (sin on x/z), bob through jump arcs (sin on y), or circle islands (orbit).
     enemies: [
@@ -148,41 +165,45 @@ export const levels = [
   },
   {
     name: 'The Storm Crown',
+    terrain: { grass: [0x5b7c52, 0x67885a, 0x547450], soil: 0x5a463a, rock: [0x6a6f7a, 0x5c616c, 0x777b85], flowers: [] },
     intro: {
       title: 'The storm breaks.',
-      description: 'The last climb. Spiral around the Crown, or gamble on the glowing violet shortcuts: faster, but far more dangerous.',
+      description: 'The last climb. Spiral up the burning tree to its smouldering summit past drifting fire motes, or gamble on the glowing violet shortcuts: faster, but far more dangerous.',
       play: 'Face the storm →',
     },
     sky: { background: 0x1b2131, hemisphere: [0x7484b0, 0x0f121d], sun: 0x9fb2e8, clouds: 0x343c52, fog: [14, 60], storm: true },
-    tower: { x: 0, z: 0, half: 1.6, bottom: -10, top: 36, color: 0x2a2f45, trim: 0x3d3658 },
-    // The main route (islands 0–19) spirals about two and a half laps. Violet shortcut islands
+    tower: STORM_TREE,
+    // Fire motes, sparks off the burning tree, take the jellies' place (same paths and reach).
+    foe: 'mote',
+    // The main route (islands 0–19) spirals about two and a half laps up to the tree's flat, broken top (island 20). Violet shortcut islands
     // (flagged `shortcut`) climb a whole lap straight up the outside on storm lifts.
     islands: [
-      { x: 0, z: 7, top: 0, width: 5, depth: 3.4, color: 0x6f8f8a },
-      { ...ring(45, 5), top: 1.5, width: 2, depth: 2, color: 0x5d7488 },
-      { ...ring(90, 5), top: 3, width: 1.8, depth: 1.8, color: 0x7b6f8f },
-      { ...ring(135, 5), top: 4.5, width: 1.7, depth: 1.7, color: 0x5d7488 },
-      { ...ring(180, 5), top: 6, width: 2, depth: 2, color: 0x6f8f8a },
-      { ...ring(225, 5), top: 7.6, width: 1.6, depth: 1.6, color: 0x7b6f8f,
+      { x: 0, z: 7, top: 0, width: 5, depth: 3.4 },
+      { ...ring(45, 5), top: 1.5, width: 2, depth: 2 },
+      { ...ring(90, 5), top: 3, width: 1.8, depth: 1.8 },
+      { ...ring(135, 5), top: 4.5, width: 1.7, depth: 1.7 },
+      { ...ring(180, 5), top: 6, width: 2, depth: 2 },
+      { ...ring(225, 5), top: 7.6, width: 1.6, depth: 1.6,
         motion: { x: 0.6, period: 4, phase: 0 } },
-      { ...ring(270, 5), top: 9.2, width: 1.6, depth: 1.6, color: 0x5d7488 },
-      { ...ring(315, 5), top: 10.8, width: 1.6, depth: 1.6, color: 0x6f8f8a,
+      { ...ring(270, 5), top: 9.2, width: 1.6, depth: 1.6 },
+      { ...ring(315, 5), top: 10.8, width: 1.6, depth: 1.6,
         motion: { z: 0.7, period: 3.6, phase: 1 } },
-      { ...ring(360, 5.2), top: 12.4, width: 2.2, depth: 2, color: 0x7b6f8f },
-      { ...ring(45, 5.2), top: 14, width: 1.5, depth: 1.5, color: 0x5d7488 },
-      { ...ring(90, 5.2), top: 15.6, width: 1.6, depth: 1.6, color: 0x6f8f8a,
+      { ...ring(360, 5.2), top: 12.4, width: 2.2, depth: 2 },
+      { ...ring(45, 5.2), top: 14, width: 1.5, depth: 1.5 },
+      { ...ring(90, 5.2), top: 15.6, width: 1.6, depth: 1.6,
         motion: { y: 0.8, period: 3, phase: 0 } },
-      { ...ring(135, 5.2), top: 17.2, width: 1.5, depth: 1.5, color: 0x7b6f8f },
-      { ...ring(180, 5.2), top: 18.8, width: 2, depth: 2, color: 0x5d7488 },
-      { ...ring(225, 5.4), top: 20.4, width: 1.5, depth: 1.5, color: 0x6f8f8a,
+      { ...ring(135, 5.2), top: 17.2, width: 1.5, depth: 1.5 },
+      { ...ring(180, 5.2), top: 18.8, width: 2, depth: 2 },
+      { ...ring(225, 5.4), top: 20.4, width: 1.5, depth: 1.5,
         motion: { x: 0.9, period: 3.2, phase: 0.5 } },
-      { ...ring(270, 5.4), top: 22, width: 1.4, depth: 1.4, color: 0x7b6f8f },
-      { ...ring(315, 5.4), top: 23.6, width: 1.4, depth: 1.4, color: 0x5d7488,
+      { ...ring(270, 5.4), top: 22, width: 1.4, depth: 1.4 },
+      { ...ring(315, 5.4), top: 23.6, width: 1.4, depth: 1.4,
         motion: { z: 0.9, period: 3, phase: 2 } },
-      { ...ring(360, 5.6), top: 25.2, width: 2, depth: 2, color: 0x6f8f8a },
-      { ...ring(45, 5.6), top: 26.8, width: 1.4, depth: 1.4, color: 0x7b6f8f },
-      { ...ring(90, 5.6), top: 28.4, width: 1.4, depth: 1.4, color: 0x5d7488 },
-      { ...ring(135, 5.8), top: 30, width: 3.4, depth: 3.4, color: 0x8a7f9c },
+      { ...ring(360, 5.6), top: 25.2, width: 2, depth: 2 },
+      { ...ring(45, 5.6), top: 26.8, width: 1.4, depth: 1.4 },
+      { ...ring(90, 5.6), top: 28.4, width: 1.4, depth: 1.4 },
+      { ...ring(135, 5.8), top: 30, width: 3.4, depth: 3.4 },
+      summitOf(STORM_TREE),
       // Shortcut A: island 2 → 10.
       { ...ring(72, 8.2), top: 6.2, width: 1.3, depth: 1.3, color: 0x7a5cff, shortcut: true,
         motion: { y: 2.6, period: 3.4, phase: 0 } },
@@ -205,9 +226,9 @@ export const levels = [
         motion: { y: 1.8, period: 2.6, phase: 0 } },
     ],
     shortcuts: [
-      { from: 2, via: [20, 21, 22], to: 10 },
-      { from: 4, via: [23, 24, 25], to: 12 },
-      { from: 11, via: [26, 27, 28], to: 19 },
+      { from: 2, via: [21, 22, 23], to: 10 },
+      { from: 4, via: [24, 25, 26], to: 12 },
+      { from: 11, via: [27, 28, 29], to: 19 },
     ],
     enemies: [
       { x: 4.6, y: 6, z: -1.8, radius: 0.5, path: { y: 1.4, period: 3, phase: 0 } },
@@ -232,14 +253,14 @@ export const levels = [
       { ...ring(247.5, 5), y: 23.2, between: [13, 14] },
       { on: 16, x: 0.6, y: 0.7, z: -0.5 },
       { on: 19, x: -1.2, y: 0.7, z: 1.2 },
-      { ...ring(85, 8.3), y: 12, between: [20, 21] },
-      { on: 22, x: 1.09, y: 1.8, z: -0.51 },
-      { ...ring(189, 8.2), y: 13.8, between: [23, 24] },
-      { on: 25, x: 0.3, y: 0.7, z: 0.3 },
-      { ...ring(132, 8.6), y: 25, between: [26, 27] },
-      { on: 28, x: 0.3, y: 0.7, z: -0.3 },
+      { ...ring(85, 8.3), y: 12, between: [21, 22] },
+      { on: 23, x: 1.09, y: 1.8, z: -0.51 },
+      { ...ring(189, 8.2), y: 13.8, between: [24, 25] },
+      { on: 26, x: 0.3, y: 0.7, z: 0.3 },
+      { ...ring(132, 8.6), y: 25, between: [27, 28] },
+      { on: 29, x: 0.3, y: 0.7, z: -0.3 },
     ],
-    portal: { x: 3.96, z: -3.96, top: 30, facing: -Math.PI / 4 },
+    portal: { ...summitPortal(STORM_TREE), facing: -Math.PI / 4 },
   },
 ];
 
@@ -337,14 +358,55 @@ function overlaps(player, island) {
     && Math.abs(player.z - island.z) < island.depth / 2 + FOOT_RADIUS;
 }
 
+// The tree trunk's centre and radius at height `y`: wide at the roots, narrowing as it climbs, with
+// gentle bulges and a slow sway so it never reads as a straight tube. Shared by collision and rendering.
+export function trunkAt(tower, y) {
+  const { radius, bottom, top, sway = 0.45, bulge = 0.09, taper = 0.35 } = tower;
+  const h = Math.min(1, Math.max(0, (y - bottom) / (top - bottom)));
+  const swell = (Math.sin(y * 0.5) + 0.6 * Math.sin(y * 1.13 + 2)) / 1.6;
+  return {
+    x: tower.x + sway * (0.8 * Math.sin(y * 0.11 + 0.7) + 0.2 * Math.sin(y * 0.31)),
+    z: tower.z + sway * (0.8 * Math.sin(y * 0.09 + 2.1) + 0.2 * Math.cos(y * 0.27)),
+    radius: radius * (1 + taper * (1 - h) ** 1.5 - 0.15 * h + bulge * swell),
+  };
+}
+
+// How far (0–1) the player has come from the start island toward the portal, measured across the ground.
+// It reaches 1 a little before the portal, so the last stretch is fully in the storm.
+export function skyProgress({ islands: [start], portal }, { x, z }) {
+  const dx = portal.x - start.x;
+  const dz = portal.z - start.z;
+  return Math.min(1, Math.max(0, ((x - start.x) * dx + (z - start.z) * dz) / (dx * dx + dz * dz) / 0.85));
+}
+
+// A tree with `summit: true` is broken off flat at its top, and you can stand on it: this is that island.
+function summitOf(tower) {
+  const { x, z, radius } = trunkAt(tower, tower.top);
+  const size = Math.floor(radius * 1.4 * 10) / 10;
+  return { x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, top: tower.top, width: size, depth: size, stump: true };
+}
+
+function summitPortal(tower) {
+  const { x, z, top } = summitOf(tower);
+  return { x, z, top };
+}
+
 function pushOutOfTower(player, tower) {
-  if (!tower || player.y > tower.top || player.y < tower.bottom) return;
-  const limit = tower.half + FOOT_RADIUS;
-  const dx = player.x - tower.x;
-  const dz = player.z - tower.z;
-  if (Math.abs(dx) >= limit || Math.abs(dz) >= limit) return;
-  if (limit - Math.abs(dx) < limit - Math.abs(dz)) player.x = tower.x + Math.sign(dx || 1) * limit;
-  else player.z = tower.z + Math.sign(dz || 1) * limit;
+  // Standing on (or above) the top, the trunk is underfoot rather than in the way.
+  if (!tower || player.y >= tower.top || player.y < tower.bottom) return;
+  // Measured at mid-body, where the explorer would meet the bark.
+  const trunk = trunkAt(tower, player.y + 0.6);
+  const limit = trunk.radius + FOOT_RADIUS;
+  const dx = player.x - trunk.x;
+  const dz = player.z - trunk.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance >= limit) return;
+  // Push straight out from the trunk's axis.
+  if (distance === 0) player.z = trunk.z + limit;
+  else {
+    player.x = trunk.x + dx / distance * limit;
+    player.z = trunk.z + dz / distance * limit;
+  }
 }
 
 // Blends two physics snapshots so rendering stays smooth when frames run a varying number of steps.

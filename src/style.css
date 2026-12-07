@@ -35,16 +35,30 @@ p, h1, h2 { margin: 0; }
 .brand, .clock { padding: 0.65rem 0.85rem; border-radius: 0.75rem; }
 .clock { display: grid; justify-items: end; gap: 0.15rem; min-width: 8.5rem; text-align: right; }
 #timer { font-size: 1.5rem; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-.level-line { display: flex; align-items: center; gap: 0.4rem; }
+.level-line { display: flex; align-items: center; gap: 0.6rem; }
 .coin {
   display: inline-block; width: 0.85em; height: 0.85em; border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #fff6c4, #f6c443 45%, #c4840f);
   box-shadow: inset 0 0 0 0.12em #e2a62a; vertical-align: -0.12em;
 }
-.coin-badge { width: 1.1em; height: 1.1em; }
-.coins { font-size: 0.85rem; font-weight: 750; color: #ffe08a; font-variant-numeric: tabular-nums; }
+.coins {
+  display: inline-flex; align-items: center; gap: 0.35em; padding-left: 0.6rem; border-left: 1px solid #52858a;
+  font-size: 0.8rem; font-weight: 750; letter-spacing: 0.02em; color: #ffe08a; font-variant-numeric: tabular-nums;
+}
+/* Every coin on this level collected in some run: the counter's coin gets a gold ring. */
+.coins.complete .coin { box-shadow: inset 0 0 0 0.12em #e2a62a, 0 0 0 0.12em #102c39, 0 0 0 0.24em #ffd47e, 0 0 0.6em #ffd47e99; }
 .coins.got { animation: coin-pop 0.35s ease-out; }
 @keyframes coin-pop { from { transform: scale(1.3); } to { transform: scale(1); } }
+.sound {
+  position: absolute; right: clamp(0.8rem, 3vw, 2rem); bottom: clamp(0.8rem, 3vw, 2rem);
+  display: grid; place-items: center; width: 2.75rem; height: 2.75rem; min-height: 0; margin: 0; padding: 0.5rem;
+  border-radius: 0.75rem; background: #102c39; color: #e9f6f2;
+}
+.sound:hover { background: #1d4655; }
+.sound svg { width: 100%; height: 100%; }
+.sound .cross, .sound[aria-pressed="true"] .waves { display: none; }
+.sound[aria-pressed="true"] .cross { display: inline; }
+.sound[aria-pressed="true"] { color: #ffb3a3; }
 .best { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; color: #ffd47e; font-variant-numeric: tabular-nums; }
 .panel .panel-time { margin-top: 0.8rem; color: #ffd47e; font-weight: 700; font-variant-numeric: tabular-nums; }
 .eyebrow { font-size: 0.68rem; font-weight: 750; letter-spacing: 0.15em; color: #b4ded7; }
@@ -89,6 +103,8 @@ button:focus-visible, h2:focus-visible { outline: 2px solid #fff; outline-offset
 .controls {
   grid-row: 3;
   justify-self: center;
+  /* Leave room for the mute button in the bottom-right corner. */
+  max-width: calc(100% - 7rem);
   display: flex;
   flex-wrap: wrap;
   justify-content: center;

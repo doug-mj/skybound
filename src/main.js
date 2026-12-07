@@ -1,8 +1,12 @@
 import * as THREE from 'three';
+import { createSound } from './audio.js';
 import { createAvatar } from './avatar.js';
+import { createBackdrop } from './backdrop.js';
 import { createCameraRig, ROTATE_KEYS } from './camera.js';
 import { createRecords, formatTime, getBrowserStorage } from './records.js';
-import { countCoins, createPlayer, getCoinAtTime, getEnemyAtTime, getIslandAtTime, interpolateState, isShocking, levels, shockWarning, SPEED, STEP, stepPlayer } from './game.js';
+import { countCoins, createPlayer, getCoinAtTime, getEnemyAtTime, getIslandAtTime, interpolateState, isShocking, levels, shockWarning, skyProgress, SPEED, STEP, stepPlayer } from './game.js';
+import { buildIsland } from './terrain.js';
+import { buildGiantTree, glowTexture } from './tree.js';
 import './style.css';
 
 const stage = document.querySelector('#stage');
@@ -18,7 +22,10 @@ const bestTime = document.querySelector('#best-time');
 const panelTime = document.querySelector('#panel-time');
 const coinCount = document.querySelector('#coin-count');
 const coinBadge = document.querySelector('#coin-badge');
+const coinCounter = document.querySelector('#coins');
 const records = createRecords(getBrowserStorage());
+const soundButton = document.querySelector('#sound');
+const sound = createSound();
 
 function init() {
   const canvas = document.createElement('canvas');
@@ -42,14 +49,37 @@ function init() {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color();
   scene.fog = new THREE.Fog(0, 26, 82);
-  const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 120);
+  const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 200);
+  const backdrop = createBackdrop();
+  scene.add(backdrop.group);
   const sky = new THREE.HemisphereLight(0, 0, 2.2);
   scene.add(sky);
   const sun = new THREE.DirectionalLight(0, 2.4);
   const defaultSky = { background: 0x9ad7de, hemisphere: [0xfff6db, 0x587398], sun: 0xffedd0, clouds: 0xe5f6ee, fog: [26, 82] };
   let theme = defaultSky;
-  const skyColor = new THREE.Color();
+  // Levels with a `skyEnd` blend toward it as the player nears the portal; `skyMix` eases along behind.
+  let themeEnd = null;
+  let skyMix = 0;
+  let stormAmount = 0;
+  const skyBase = new THREE.Color();
+  const skyTarget = new THREE.Color();
+  const cloudColor = new THREE.Color();
   const flashColor = new THREE.Color(0xc8d3ff);
+
+  function applySky(mix) {
+    const end = themeEnd ?? theme;
+    const blend = (color, from, to) => color.set(from).lerp(skyTarget.set(to), mix);
+    blend(skyBase, theme.background, end.background);
+    blend(sky.color, theme.hemisphere[0], end.hemisphere[0]);
+    blend(sky.groundColor, theme.hemisphere[1], end.hemisphere[1]);
+    blend(sun.color, theme.sun, end.sun);
+    blend(cloudColor, theme.clouds, end.clouds);
+    for (const material of cloudMaterials) material.color.copy(cloudColor);
+    scene.fog.near = THREE.MathUtils.lerp(theme.fog[0], end.fog[0], mix);
+    scene.fog.far = THREE.MathUtils.lerp(theme.fog[1], end.fog[1], mix);
+    // A blended storm builds in over the last part of the way.
+    stormAmount = theme.storm ? 1 : end.storm ? THREE.MathUtils.smoothstep(mix, 0.4, 0.9) : 0;
+  }
 
   const RAIN_DROPS = 900;
   const RAIN_SIZE = 32;
@@ -74,9 +104,10 @@ function init() {
   let flash = 0;
   let nextStrike = 2;
 
-  function strike(around) {
+  function strike(around, strength) {
     const angle = Math.random() * Math.PI * 2;
-    const distance = 28 + Math.random() * 14;
+    // A distant, building storm strikes further away and flashes more faintly.
+    const distance = 28 + Math.random() * 14 + (1 - strength) * 16;
     let x = around.x + Math.sin(angle) * distance;
     let z = around.z + Math.cos(angle) * distance;
     const points = boltGeometry.attributes.position;
@@ -86,15 +117,32 @@ function init() {
       z += (Math.random() - 0.5) * 3;
     }
     points.needsUpdate = true;
-    flash = 1;
+    flash = 0.35 + strength * 0.65;
+    sound.thunder(strength, distance);
   }
 
   function updateStorm(dt, focus) {
-    rain.visible = Boolean(theme.storm);
-    if (!theme.storm) {
-      bolt.visible = false;
-      return;
+    rain.visible = stormAmount > 0.05;
+    if (rain.visible) updateRain(dt, focus);
+    if (stormAmount > 0.05) {
+      nextStrike -= dt;
+      if (nextStrike <= 0) {
+        strike(focus, stormAmount);
+        // Sometimes a quick second flicker follows the first strike.
+        nextStrike = Math.random() < 0.35 ? 0.18 : 3 + Math.random() * 5;
+      }
     }
+    flash = Math.max(0, flash - dt * 3.2);
+    bolt.visible = flash > 0.35;
+    bolt.material.opacity = flash;
+    scene.background.copy(skyBase).lerp(flashColor, flash * 0.55);
+    scene.fog.color.copy(scene.background);
+    backdrop.tint(scene.background);
+    sky.intensity = 2.2 + flash * 3;
+  }
+
+  function updateRain(dt, focus) {
+    rain.material.opacity = 0.4 * stormAmount;
     for (let drop = 0; drop < RAIN_DROPS; drop++) {
       const i = drop * 6;
       rainPositions[i] -= 3 * dt;
@@ -109,20 +157,6 @@ function init() {
       rainPositions[i + 5] = rainPositions[i + 2];
     }
     rainGeometry.attributes.position.needsUpdate = true;
-
-    nextStrike -= dt;
-    if (nextStrike <= 0) {
-      strike(focus);
-      // Sometimes a quick second flicker follows the first strike.
-      nextStrike = Math.random() < 0.35 ? 0.18 : 3 + Math.random() * 5;
-    }
-    flash = Math.max(0, flash - dt * 3.2);
-    bolt.visible = flash > 0.35;
-    bolt.material.opacity = flash;
-    skyColor.set(theme.background).lerp(flashColor, flash * 0.55);
-    scene.background.copy(skyColor);
-    scene.fog.color.copy(skyColor);
-    sky.intensity = 2.2 + flash * 3;
   }
   const cloudMaterials = [];
   const sunOffset = new THREE.Vector3(-12, 20, 9);
@@ -186,7 +220,92 @@ function init() {
       tendril.add(strand);
       tendrils.push(tendril);
     }
-    return { jelly, bell, tendrils };
+    return {
+      object: jelly,
+      animate(time, index) {
+        const pulse = Math.sin(time * 0.006 + index);
+        bell.scale.set(1 + pulse * 0.06, 1 - pulse * 0.1, 1 + pulse * 0.06);
+        for (const [strand, tendril] of tendrils.entries()) {
+          tendril.rotation.x = Math.sin(time * 0.004 + strand + index) * 0.3;
+          tendril.rotation.z = Math.cos(time * 0.0035 + strand * 1.7) * 0.25;
+        }
+      },
+    };
+  }
+
+  // A drifting ball of living flame with a little face that keeps turning to look at the camera.
+  function fireMote(group, radius) {
+    const mote = new THREE.Group();
+    group.add(mote);
+    const body = new THREE.Group();
+    mote.add(body);
+    const additive = (color, opacity) => new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(radius * 0.62, 1), new THREE.MeshStandardMaterial({
+      color: 0xffb13d, emissive: 0xff6a10, emissiveIntensity: 0.9, flatShading: true,
+    }));
+    const heart = new THREE.Mesh(new THREE.IcosahedronGeometry(radius * 0.4, 0), additive(0xfff2b0, 0.5));
+    heart.position.z = radius * 0.3;
+    const shell = new THREE.Mesh(new THREE.IcosahedronGeometry(radius * 0.85, 0), additive(0xff5a14, 0.3));
+    body.add(core, heart, shell);
+    // Tongues of flame licking up from the crown.
+    const flames = [];
+    for (let index = 0; index < 6; index++) {
+      const inner = index >= 4;
+      const height = radius * (inner ? 0.9 : 1.2 + (index % 2) * 0.3);
+      const geometry = new THREE.ConeGeometry(radius * (inner ? 0.22 : 0.3), height, 5);
+      geometry.translate(0, height / 2, 0);
+      const flame = new THREE.Mesh(geometry, additive(inner ? 0xffe08a : index % 2 ? 0xff4a14 : 0xff8a2a, inner ? 0.85 : 0.7));
+      const angle = index / 4 * Math.PI * 2;
+      const spread = inner ? 0.1 : 0.32;
+      flame.position.set(Math.sin(angle) * radius * spread, radius * 0.25, Math.cos(angle) * radius * spread);
+      flame.rotation.set(Math.cos(angle) * spread, 0, -Math.sin(angle) * spread);
+      body.add(flame);
+      flames.push(flame);
+    }
+    // A sleepy-mischievous face: two dark eyes and a small open mouth.
+    const eyes = [-1, 1].map(side => {
+      const eye = mesh(body, new THREE.BoxGeometry(radius * 0.17, radius * 0.26, 0.04), 0x2a0f05, side * radius * 0.22, radius * 0.06, radius * 0.6, false);
+      eye.rotation.y = side * 0.25;
+      return eye;
+    });
+    const mouth = mesh(body, new THREE.BoxGeometry(radius * 0.2, radius * 0.1, 0.04), 0x2a0f05, 0, -radius * 0.22, radius * 0.6, false);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTexture(), color: 0xff6a1a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    halo.scale.setScalar(radius * 3.4);
+    mote.add(halo);
+    const sparks = Array.from({ length: 3 }, () => {
+      const spark = new THREE.Mesh(new THREE.OctahedronGeometry(radius * 0.09), additive(0xffd36a, 1));
+      mote.add(spark);
+      return spark;
+    });
+    return {
+      object: mote,
+      animate(time, index) {
+        const seconds = time / 1000 + index * 1.7;
+        const flicker = 1 + Math.sin(seconds * 9) * 0.06 + Math.sin(seconds * 23) * 0.04;
+        core.scale.setScalar(flicker);
+        shell.scale.setScalar(1 + Math.sin(seconds * 6) * 0.1);
+        for (const [tongue, flame] of flames.entries()) {
+          const lick = Math.sin(seconds * 12 + tongue * 1.9) * 0.5 + Math.sin(seconds * 19 + tongue) * 0.5;
+          flame.scale.set(1 - lick * 0.1, 0.85 + lick * 0.35, 1 - lick * 0.1);
+        }
+        // Blink every few seconds.
+        const blink = (seconds % 3.7) < 0.12 ? 0.15 : 1;
+        for (const eye of eyes) eye.scale.y = blink;
+        mouth.scale.set(1 + Math.sin(seconds * 2.3) * 0.25, 1 + Math.sin(seconds * 3.1) * 0.5, 1);
+        halo.material.opacity = 0.45 + (flicker - 1) * 1.5;
+        for (const [orbit, spark] of sparks.entries()) {
+          const angle = seconds * 2.6 + orbit * Math.PI * 2 / 3;
+          spark.position.set(Math.cos(angle) * radius * 1.05, Math.sin(seconds * 3 + orbit * 2) * radius * 0.5, Math.sin(angle) * radius * 1.05);
+          spark.rotation.y = seconds * 4;
+        }
+        body.rotation.y = Math.atan2(camera.position.x - mote.position.x, camera.position.z - mote.position.z);
+        body.rotation.z = Math.sin(seconds * 2) * 0.12;
+      },
+    };
   }
 
   const SPARK_BOLTS = 10;
@@ -197,8 +316,8 @@ function init() {
   function chargeCoils(piece, { width, depth }, top) {
     const tips = [];
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const x = sx * (width / 2 - 0.12);
-      const z = sz * (depth / 2 - 0.12);
+      const x = sx * (width / 2 - 0.25);
+      const z = sz * (depth / 2 - 0.25);
       box(piece, 0.1, 0.32, 0.1, 0x3a4256, x, 0.16, z);
       const tip = mesh(piece, new THREE.OctahedronGeometry(0.09), 0x2e6f99, x, 0.38, z);
       tip.material.emissive = new THREE.Color(0x58c8ff);
@@ -265,47 +384,41 @@ function init() {
     }
   }
 
-  function buildLevel({ islands, portal, tower, enemies = [], coins = [] }) {
+  function buildLevel({ islands, portal, tower, scenery = [], terrain, enemies = [], coins = [], foe }, levelIndex) {
     const group = new THREE.Group();
     group.visible = false;
     scene.add(group);
     const islandGroups = [];
     const charges = [];
     for (const [index, island] of islands.entries()) {
-      const { x, z, top, width, depth, color } = island;
+      const { x, z, top, width, depth } = island;
       const piece = new THREE.Group();
       piece.position.set(x, top, z);
       group.add(piece);
       islandGroups.push(piece);
-      const surface = box(piece, width, 0.36, depth, color, 0, -0.18, 0);
-      const rock = mesh(piece, new THREE.CylinderGeometry(1, 0.36, 1.7 + Math.min(index, 6) * 0.18, 4, 1),
-        index % 2 === 0 ? 0x526888 : 0x6c6790, 0, -1.2 - Math.min(index, 6) * 0.09, 0);
-      rock.scale.set(width / Math.SQRT2, 1, depth / Math.SQRT2);
-      rock.geometry.rotateY(Math.PI / 4);
-      if (width >= 2.5 && depth >= 2.5) {
-        tree(piece, -width / 2 + 0.48, -depth / 2 + 0.55, 0.9 + Math.min(index, 6) * 0.05);
-        tree(piece, width / 2 - 0.47, depth / 2 - 0.55, 0.69);
-      }
-      box(piece, Math.min(0.48, width * 0.3), 0.035, 0.35, 0xfff2c2, 0, 0.02, 0);
+      // A tree's flat top is drawn with the tree.
+      if (island.stump) continue;
+      // Keep scattered grass and pebbles away from trees, charge coils, and the portal.
+      const clear = [];
+      const trees = width >= 2.5 && depth >= 2.5
+        ? [[-width / 2 + 0.55, -depth / 2 + 0.6, 0.9 + Math.min(index, 6) * 0.05], [width / 2 - 0.55, depth / 2 - 0.6, 0.69]]
+        : [];
+      for (const [treeX, treeZ] of trees) clear.push({ x: treeX, z: treeZ, radius: 0.5 });
+      if (island.shock) for (const sx of [-1, 1]) for (const sz of [-1, 1]) clear.push({ x: sx * (width / 2 - 0.25), z: sz * (depth / 2 - 0.25), radius: 0.25 });
+      if (Math.hypot(portal.x - x, portal.z - z) < Math.max(width, depth)) clear.push({ x: portal.x - x, z: portal.z - z, radius: 1.3 });
+      const { cap } = buildIsland(piece, island, terrain, levelIndex * 1000 + index + 1, { clear });
+      for (const [treeX, treeZ, scale] of trees) tree(piece, treeX, treeZ, scale);
       if (island.shortcut) {
         // A glowing rim marks the riskier shortcut islands.
-        mesh(piece, new THREE.BoxGeometry(width + 0.12, 0.08, depth + 0.12), 0xc4b2ff, 0, -0.33, 0, false);
+        const rim = mesh(piece, new THREE.BoxGeometry(width + 0.04, 0.06, depth + 0.04), 0xc4b2ff, 0, -0.2, 0, false);
+        rim.material.transparent = true;
+        rim.material.opacity = 0.85;
       }
-      if (island.shock) charges.push({ index, ...chargeCoils(piece, island, surface) });
+      if (island.shock) charges.push({ index, ...chargeCoils(piece, island, cap) });
     }
 
-    if (tower) {
-      const height = tower.top - tower.bottom;
-      const size = tower.half * 2;
-      const { color = 0x4b4f78, trim = 0x6c6790 } = tower;
-      box(group, size, height, size, color, tower.x, tower.bottom + height / 2, tower.z);
-      for (let y = tower.bottom + 3; y < tower.top; y += 4.5) {
-        box(group, size + 0.24, 0.32, size + 0.24, trim, tower.x, y, tower.z);
-      }
-      mesh(group, new THREE.ConeGeometry(tower.half * 1.15, 3, 4), trim, tower.x, tower.top + 1.5, tower.z)
-        .rotation.y = Math.PI / 4;
-      mesh(group, new THREE.OctahedronGeometry(0.5), 0xffefab, tower.x, tower.top + 3.6, tower.z, false);
-    }
+    const giantTrees = [tower, ...scenery].filter(Boolean).map((giant, index) =>
+      buildGiantTree(group, giant, { islands, coins, terrain, seed: levelIndex * 1000 + 900 + index * 50 }));
 
     const gate = new THREE.Group();
     gate.position.set(portal.x, portal.top, portal.z);
@@ -314,7 +427,7 @@ function init() {
     box(gate, 2.15, 0.18, 0.75, 0x415579, 0, 0.09, 0);
     mesh(gate, new THREE.TorusGeometry(0.85, 0.15, 5, 12), 0xf8ab3e, 0, 1.12, 0);
     const spark = mesh(gate, new THREE.OctahedronGeometry(0.29), 0xffefab, 0, 1.12, 0, false);
-    const jellies = enemies.map(({ radius }) => jellyfish(group, radius));
+    const foes = enemies.map(({ radius }) => (foe === 'mote' ? fireMote : jellyfish)(group, radius));
     const coinViews = coins.map(() => {
       const coin = new THREE.Group();
       group.add(coin);
@@ -327,7 +440,7 @@ function init() {
       coin.add(face, stamp);
       return { coin, pop: 0 };
     });
-    return { group, islandGroups, charges, spark, jellies, coinViews };
+    return { group, islandGroups, charges, spark, foes, coinViews, giantTrees };
   }
 
   const levelViews = levels.map(buildLevel);
@@ -383,7 +496,10 @@ function init() {
   function showCoins() {
     const { name, coins } = levels[level];
     coinCount.textContent = `${countCoins(player.coins)} / ${coins.length}`;
-    coinBadge.hidden = records.bestCoins(name) < coins.length;
+    const complete = records.bestCoins(name) >= coins.length;
+    coinCounter.classList.toggle('complete', complete);
+    coinCounter.title = complete ? 'All coins collected before' : 'Coins this run';
+    coinBadge.hidden = !complete;
   }
 
   function showPanelBest(forLevel) {
@@ -409,17 +525,17 @@ function init() {
     Object.assign(player, createPlayer(level), { coins: newRun ? 0 : player.coins });
     if (newRun) for (const view of levelViews[level].coinViews) view.pop = 0;
     for (const [index, { group }] of levelViews.entries()) group.visible = index === level;
-    theme = { ...defaultSky, ...levels[level].sky };
+    const { sky: levelSky, skyEnd } = levels[level];
+    theme = { ...defaultSky, ...levelSky };
+    themeEnd = skyEnd ? { ...theme, ...skyEnd } : null;
+    // After a fall the sky eases back toward the start's; a new run begins there.
+    if (newRun) skyMix = 0;
+    applySky(skyMix);
     flash = 0;
     sky.intensity = 2.2;
     bolt.visible = false;
-    scene.background.set(theme.background);
-    scene.fog.color.set(theme.background);
-    [scene.fog.near, scene.fog.far] = theme.fog;
-    sky.color.set(theme.hemisphere[0]);
-    sky.groundColor.set(theme.hemisphere[1]);
-    sun.color.set(theme.sun);
-    for (const material of cloudMaterials) material.color.set(theme.clouds);
+    scene.background.copy(skyBase);
+    scene.fog.color.copy(skyBase);
     levelLabel.textContent = `LEVEL ${String(level + 1).padStart(2, '0')}${autoplay ? ' · AUTOPLAY' : ''}`;
     planFrame = 0;
     lastInput = IDLE;
@@ -432,11 +548,80 @@ function init() {
     cameraRig.reset(player);
   }
 
+  // Looping, positioned sounds for the current level: burning hollows, charged islands, foes, the portal, and the storm.
+  let soundscape = null;
+  const listenerForward = new THREE.Vector3();
+
+  function buildSoundscape() {
+    soundscape?.stop();
+    const { enemies = [], portal, foe, tower } = levels[level];
+    const { giantTrees, charges } = levelViews[level];
+    const loops = [];
+    const add = (kind, options) => {
+      const handle = sound.loop(kind, options);
+      loops.push(handle);
+      return handle;
+    };
+    const placed = (kind, { x, y, z }, options) => {
+      const handle = add(kind, options);
+      handle.setPosition(x, y, z);
+      handle.setLevel(1, 0.4);
+      return handle;
+    };
+    for (const point of giantTrees.flatMap(({ fires }) => fires)) placed('fire', point, { volume: 0.6 });
+    placed('portal', { x: portal.x, y: portal.top + 1.1, z: portal.z }, { volume: 0.6 });
+    // A low roar follows the burning hollow nearest the player, so it swells as you climb past the fires.
+    const roarFrom = tower?.kind === 'deadTree' ? giantTrees[0].fires : [];
+    const roar = roarFrom.length ? add('roar', { volume: 0.5 }) : null;
+    roar?.setLevel(1, 0.4);
+    soundscape = {
+      shocks: charges.map(({ index }) => ({ index, loop: add('shock') })),
+      foes: enemies.map(enemy => placed(foe === 'mote' ? 'mote' : 'jelly', enemy, { volume: foe === 'mote' ? 0.9 : 0.6 })),
+      roar, roarFrom,
+      rain: add('rain', { spatial: false, volume: 0.09 }),
+      wind: add('wind', { spatial: false, volume: 0.18 }),
+      stop() { for (const handle of loops) handle.stop(); },
+    };
+  }
+
+  function updateSoundscape() {
+    camera.getWorldDirection(listenerForward);
+    sound.setListener({ x: rendered.x, y: rendered.y + 0.9, z: rendered.z }, listenerForward);
+    for (const { index, loop } of soundscape.shocks) {
+      const island = levels[level].islands[index];
+      const { x, top, z } = getIslandAtTime(island, rendered.time);
+      loop.setPosition(x, top + 0.3, z);
+      // A faint fizz as the coils warm up, then the full crackle while it is live.
+      loop.setLevel(isShocking(island, rendered.time) ? 1 : shockWarning(island, rendered.time) * 0.3, 0.02);
+    }
+    if (soundscape.roar) {
+      let nearest = null;
+      let nearestDistance = Infinity;
+      for (const point of soundscape.roarFrom) {
+        const distance = Math.hypot(point.x - rendered.x, point.y - rendered.y, point.z - rendered.z);
+        if (distance < nearestDistance) [nearest, nearestDistance] = [point, distance];
+      }
+      soundscape.roar.setPosition(nearest.x, nearest.y, nearest.z);
+    }
+    // The storm fades in over several seconds instead of starting at full volume.
+    soundscape.rain.setLevel(stormAmount, 2);
+    soundscape.wind.setLevel(stormAmount, 2);
+  }
+
+  function setMuted(muted) {
+    sound.setMuted(muted);
+    soundButton.setAttribute('aria-pressed', String(muted));
+    status.textContent = muted ? 'Sound muted. Press M to unmute.' : 'Sound on.';
+  }
+
   async function start() {
     level = nextLevel;
     reset();
     panel.hidden = true;
     canvas.focus();
+    sound.unlock();
+    sound.playSong(levels[level].name);
+    buildSoundscape();
     if (autoplay) {
       if (!plans.has(level)) {
         status.textContent = 'Autoplay is planning the fastest route…';
@@ -458,6 +643,8 @@ function init() {
   function finish() {
     active = false;
     clearInput();
+    sound.stopSong();
+    sound.play('win');
     panelTime.hidden = false;
     const { name, coins } = levels[level];
     const collected = countCoins(player.coins);
@@ -500,13 +687,26 @@ function init() {
     if (autoplay && (movementKeys.has(code) || code === 'Space')) return;
     if (movementKeys.has(code)) keys.add(code);
     else if (!event.repeat && code === 'Space') queuedJump = true;
-    else if (!event.repeat && code in ROTATE_KEYS) cameraRig.rotate(ROTATE_KEYS[code]);
+    else if (!event.repeat && code in ROTATE_KEYS) {
+      cameraRig.rotate(ROTATE_KEYS[code]);
+      sound.play('rotate');
+    }
     else if (!event.repeat && code === 'KeyR') {
       reset();
       status.textContent = 'Restarted at the first island.';
     }
   });
   window.addEventListener('keyup', ({ code }) => keys.delete(code));
+  window.addEventListener('keydown', (event) => {
+    if (event.code !== 'KeyM' || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    sound.unlock();
+    setMuted(!sound.muted);
+  });
+  soundButton.addEventListener('click', () => {
+    sound.unlock();
+    setMuted(!sound.muted);
+    if (active) canvas.focus();
+  });
   canvas.addEventListener('blur', clearInput);
   window.addEventListener('blur', clearInput);
   canvas.addEventListener('click', () => { if (active) canvas.focus(); });
@@ -526,11 +726,12 @@ function init() {
     // Saved immediately, so collecting every coin earns the level's badge even without finishing.
     if (!autoplay) records.submitCoins(levels[level].name, collected);
     status.textContent = collected === coins.length ? `All ${coins.length} coins collected!` : `Coin ${collected} of ${coins.length}.`;
+    sound.play('coin');
+    if (collected === coins.length) sound.play('allCoins');
     showCoins();
-    const counter = coinCount.parentElement;
-    counter.classList.remove('got');
-    void counter.offsetWidth;
-    counter.classList.add('got');
+    coinCounter.classList.remove('got');
+    void coinCounter.offsetWidth;
+    coinCounter.classList.add('got');
   }
 
   const axis = (positive, positiveArrow, negative, negativeArrow) =>
@@ -569,17 +770,22 @@ function init() {
         const input = autoplay ? (plan?.[planFrame++] ?? IDLE) : { x, z, jump: queuedJump };
         if (autoplay) lastInput = input;
         const coinsBefore = player.coins;
+        const wasGrounded = player.island !== null;
+        const fallSpeed = -player.vy;
         const event = stepPlayer(player, input);
+        if (!event && wasGrounded && player.island === null && input.jump) sound.play('jump');
+        if (!event && !wasGrounded && player.island !== null) sound.play('land', { strength: Math.min(1, fallSpeed / 14) });
         if (player.coins !== coinsBefore) collectCoins(player.coins & ~coinsBefore);
         queuedJump = false;
         if (event === 'respawn' || event === 'hit' || event === 'shock') {
           reset(false);
           moving = false;
           status.textContent = {
-            hit: 'Stung by a sky jelly! Back at the first island.',
+            hit: levels[level].foe === 'mote' ? 'Scorched by a fire mote! Back at the first island.' : 'Stung by a sky jelly! Back at the first island.',
             shock: 'Electrocuted! Back at the first island.',
             respawn: 'You fell. Back at the first island.',
           }[event];
+          sound.play({ hit: levels[level].foe === 'mote' ? 'burn' : 'sting', shock: 'shock', respawn: 'fall' }[event]);
           if (event !== 'respawn') {
             stage.classList.remove('hit', 'shock');
             void stage.offsetWidth;
@@ -601,7 +807,13 @@ function init() {
     }
 
     interpolateState(previous, player, accumulator / STEP, rendered);
-    const { islandGroups, charges, spark, jellies, coinViews } = levelViews[level];
+    const { islandGroups, charges, spark, foes, coinViews, giantTrees } = levelViews[level];
+    for (const giantTree of giantTrees) giantTree.update(time / 1000, flash);
+    if (themeEnd) {
+      skyMix += (skyProgress(levels[level], rendered) - skyMix) * (1 - Math.exp(-1.5 * dt));
+      applySky(skyMix);
+      sound.setMood(skyMix);
+    }
     for (const [index, view] of coinViews.entries()) {
       const { x, y, z } = getCoinAtTime(level, levels[level].coins[index], rendered.time);
       const collected = player.coins & (1 << index);
@@ -614,15 +826,11 @@ function init() {
       view.coin.scale.setScalar(collected ? view.pop * (1 + rise * 0.5) : 1);
     }
     for (const charge of charges) showCharge(charge, levels[level].islands[charge.index], rendered.time, dt);
-    for (const [index, { jelly, bell, tendrils }] of jellies.entries()) {
+    for (const [index, { object, animate }] of foes.entries()) {
       const { x, y, z } = getEnemyAtTime(levels[level].enemies[index], rendered.time);
-      jelly.position.set(x, y, z);
-      const pulse = Math.sin(time * 0.006 + index);
-      bell.scale.set(1 + pulse * 0.06, 1 - pulse * 0.1, 1 + pulse * 0.06);
-      for (const [strand, tendril] of tendrils.entries()) {
-        tendril.rotation.x = Math.sin(time * 0.004 + strand + index) * 0.3;
-        tendril.rotation.z = Math.cos(time * 0.0035 + strand * 1.7) * 0.25;
-      }
+      object.position.set(x, y, z);
+      soundscape?.foes[index]?.setPosition(x, y, z);
+      animate(time, index);
     }
     for (const [index, piece] of islandGroups.entries()) {
       const { x, top, z } = getIslandAtTime(levels[level].islands[index], rendered.time);
@@ -635,7 +843,10 @@ function init() {
     spark.rotation.y = time * 0.0015;
     spark.position.y = 1.12 + Math.sin(time * 0.003) * 0.12;
     cameraRig.follow(rendered, dt);
+    // The far scenery stays on the horizon like a skybox, but you still climb past it.
+    backdrop.group.position.set(camera.position.x, 0, camera.position.z);
     updateStorm(dt, rendered);
+    if (soundscape) updateSoundscape();
     renderer.render(scene, camera);
   });
 }

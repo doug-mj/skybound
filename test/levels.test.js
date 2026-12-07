@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, Frustum, Matrix4, PerspectiveCamera, Ray, Vector3 } from 'three';
+import { Frustum, Matrix4, PerspectiveCamera, Vector3 } from 'three';
 import { createCameraRig, ROTATE_KEYS } from '../src/camera.js';
-import { createPlayer, getEnemyAtTime, getGoalIsland, getIslandAtTime, isShocking, levels, stepPlayer } from '../src/game.js';
+import { createPlayer, getEnemyAtTime, getGoalIsland, getIslandAtTime, isShocking, levels, stepPlayer, trunkAt } from '../src/game.js';
 import { analyseJump, canCollectCoin, planFastestRun } from '../src/solver.js';
 
 const spire = levels[1];
@@ -239,10 +239,16 @@ test('the Spire spirals more than one full lap around its tower', () => {
 
 test('some Spire jumps are hidden from the default view but visible after a Q/E turn', () => {
   const { islands, tower } = spire;
-  const towerBox = new Box3(
-    new Vector3(tower.x - tower.half, tower.bottom, tower.z - tower.half),
-    new Vector3(tower.x + tower.half, tower.top, tower.z + tower.half),
-  );
+  // Distance along a ray to where it first enters the trunk, or null if it misses.
+  const hitTrunk = (origin, direction, length) => {
+    for (let t = 0; t < length; t += 0.05) {
+      const y = origin.y + direction.y * t;
+      if (y < tower.bottom || y > tower.top) continue;
+      const trunk = trunkAt(tower, y);
+      if (Math.hypot(origin.x + direction.x * t - trunk.x, origin.z + direction.z * t - trunk.z) < trunk.radius) return t;
+    }
+    return null;
+  };
   const canSee = (from, turns, point) => {
     const camera = new PerspectiveCamera(52, 1.5, 0.1, 120);
     const rig = createCameraRig(camera);
@@ -255,8 +261,7 @@ test('some Spire jumps are hidden from the default view but visible after a Q/E 
       new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if (!frustum.containsPoint(point)) return false;
     const toPoint = point.clone().sub(camera.position);
-    const hit = new Ray(camera.position, toPoint.clone().normalize()).intersectBox(towerBox, new Vector3());
-    return !hit || hit.distanceTo(camera.position) > toPoint.length();
+    return hitTrunk(camera.position, toPoint.clone().normalize(), toPoint.length()) === null;
   };
 
   let hiddenByDefault = 0;
@@ -272,13 +277,65 @@ test('some Spire jumps are hidden from the default view but visible after a Q/E 
   assert.ok(hiddenByDefault >= 3, `jumps hidden from the default view: ${hiddenByDefault}`);
 });
 
-test('the spire is solid: running into it does not pass through', () => {
+test('the tree trunk is solid: running into it does not pass through', () => {
   const { tower } = spire;
-  const player = { ...createPlayer(1), x: tower.x, z: tower.z + tower.half + 1, y: 5, island: null, vy: 0 };
-  for (let frame = 0; frame < 30; frame++) {
-    stepPlayer(player, { x: 0, z: -1, jump: false });
-    assert.ok(player.z - tower.z >= tower.half, `entered the spire at z=${player.z}`);
+  // Straight in, and diagonally where a square column's corner would have been.
+  for (const [dirX, dirZ] of [[0, -1], [-Math.SQRT1_2, -Math.SQRT1_2]]) {
+    const trunk = trunkAt(tower, 5.6);
+    const start = trunk.radius + 1;
+    const player = { ...createPlayer(1), x: trunk.x - dirX * start, z: trunk.z - dirZ * start, y: 5, island: null, vy: 0 };
+    for (let frame = 0; frame < 30; frame++) {
+      stepPlayer(player, { x: dirX, z: dirZ, jump: false });
+      const at = trunkAt(tower, player.y + 0.6);
+      assert.ok(Math.hypot(player.x - at.x, player.z - at.z) >= at.radius, `entered the trunk at ${player.x}, ${player.z}`);
+    }
+    const at = trunkAt(tower, player.y + 0.6);
+    assert.ok(Math.hypot(player.x - at.x, player.z - at.z) < at.radius + 0.3, 'stopped well short of the bark');
   }
+});
+
+test('the trunks taper and sway, yet stay clear of every island', () => {
+  for (const { tower, islands } of levels.filter(level => level.tower)) {
+    assert.ok(trunkAt(tower, tower.bottom).radius > 1.4 * trunkAt(tower, tower.top).radius, 'wider at the roots than the crown');
+    const centres = [tower.bottom, 0, 10, 20, tower.top].map(y => trunkAt(tower, y));
+    assert.ok(centres.some(({ x, z }) => Math.hypot(x - tower.x, z - tower.z) > 0.2), 'the trunk is not dead straight');
+    for (const island of islands.filter(({ stump }) => !stump)) {
+      const { x = 0, y = 0, z = 0 } = island.motion ?? {};
+      for (let height = island.top - Math.abs(y) - 0.3; height <= island.top + Math.abs(y) + 2.3; height += 0.1) {
+        if (height > tower.top) continue;
+        const trunk = trunkAt(tower, height);
+        const gap = Math.hypot(Math.max(0, Math.abs(island.x - trunk.x) - island.width / 2 - Math.abs(x)),
+          Math.max(0, Math.abs(island.z - trunk.z) - island.depth / 2 - Math.abs(z))) - trunk.radius;
+        assert.ok(gap >= 0.5, `trunk within ${gap.toFixed(2)} of an island at y=${height.toFixed(1)}`);
+      }
+    }
+  }
+});
+
+test('the Storm Crown ends on the burning tree\'s flat top, reached by jumping up from the last island', () => {
+  const goal = getGoalIsland(storm);
+  const summit = storm.islands[goal];
+  assert.ok(summit.stump && summit.top === storm.tower.top);
+  const trunk = trunkAt(storm.tower, storm.tower.top);
+  assert.ok(Math.hypot(storm.portal.x - trunk.x, storm.portal.z - trunk.z) < 0.1, 'portal stands at the middle of the trunk');
+  // The standable square stays inside the round top.
+  assert.ok(Math.hypot(summit.width, summit.depth) / 2 <= trunk.radius);
+  // Standing still on the top, the trunk does not shove the player off.
+  const player = { ...createPlayer(3), x: summit.x + 0.5, y: summit.top, z: summit.z, island: goal };
+  for (let frame = 0; frame < 60; frame++) stepPlayer(player, { x: 0, z: 0, jump: false });
+  assert.equal(player.island, goal);
+  assert.equal(player.x, summit.x + 0.5);
+});
+
+test('the Jelly Drift sets off from the great tree\'s crown toward the burning tree', () => {
+  const [start] = drift.islands;
+  assert.equal(drift.tower.kind, 'tree');
+  assert.ok(Math.abs(drift.tower.top - start.top) < 3, 'the start island sits up in the canopy');
+  const [burning] = drift.scenery;
+  assert.equal(burning.kind, 'deadTree');
+  const toPortal = Math.hypot(drift.portal.x - start.x, drift.portal.z - start.z);
+  assert.ok(Math.hypot(burning.x - start.x, burning.z - start.z) > toPortal, 'the burning tree waits beyond the portal');
+  assert.ok(drift.skyEnd?.storm, 'the sky turns stormy toward the end');
 });
 
 test('falling in the Spire respawns at the Spire start', () => {
