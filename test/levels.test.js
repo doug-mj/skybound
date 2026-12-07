@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Frustum, Matrix4, PerspectiveCamera, Vector3 } from 'three';
 import { createCameraRig, ROTATE_KEYS } from '../src/camera.js';
-import { createPlayer, getEnemyAtTime, getGoalIsland, getIslandAtTime, isShocking, levels, stepPlayer, trunkAt } from '../src/game.js';
+import { createPlayer, getEnemyAtTime, getGoalIsland, getIslandAtTime, isShocking, levels, skyProgress, stepPlayer, trunkAt } from '../src/game.js';
 import { analyseJump, canCollectCoin, planFastestRun } from '../src/solver.js';
 
 const spire = levels[1];
@@ -336,6 +336,15 @@ test('the Jelly Drift sets off from the great tree\'s crown toward the burning t
   const toPortal = Math.hypot(drift.portal.x - start.x, drift.portal.z - start.z);
   assert.ok(Math.hypot(burning.x - start.x, burning.z - start.z) > toPortal, 'the burning tree waits beyond the portal');
   assert.ok(drift.skyEnd?.storm, 'the sky turns stormy toward the end');
+});
+
+test('the Spire\'s sky turns to the Jelly Drift\'s dusk as you climb', () => {
+  assert.deepEqual(spire.skyEnd, drift.sky);
+  const [start] = spire.islands;
+  const at = y => skyProgress(spire, { x: start.x, y, z: start.z });
+  assert.equal(at(start.top), 0);
+  assert.ok(at((start.top + spire.portal.top) / 2) > 0.5);
+  assert.equal(at(spire.portal.top), 1);
 });
 
 test('falling in the Spire respawns at the Spire start', () => {

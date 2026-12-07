@@ -3,12 +3,16 @@ import { createSound } from './audio.js';
 import { createAvatar } from './avatar.js';
 import { createBackdrop } from './backdrop.js';
 import { createCameraRig, ROTATE_KEYS } from './camera.js';
+import { createCRT, CRT_LOOKS } from './crt.js';
 import { createRecords, formatTime, getBrowserStorage } from './records.js';
 import { countCoins, createPlayer, getCoinAtTime, getEnemyAtTime, getIslandAtTime, interpolateState, isShocking, levels, shockWarning, skyProgress, SPEED, STEP, stepPlayer } from './game.js';
 import { buildIsland } from './terrain.js';
 import { buildGiantTree, glowTexture } from './tree.js';
+import '@fontsource/silkscreen/latin-400.css';
+import '@fontsource/silkscreen/latin-700.css';
 import './style.css';
 
+const game = document.querySelector('.game');
 const stage = document.querySelector('#stage');
 const panel = document.querySelector('#panel');
 const label = document.querySelector('#panel-label');
@@ -43,6 +47,12 @@ function init() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  // CRT screen look, `skybound` by default: `?crt=arcade` (or `?crt=off`, etc.) picks one, C cycles looks, and the choice is remembered.
+  const crt = createCRT(renderer);
+  const crtParam = new URLSearchParams(location.search).get('crt');
+  let savedLook = null;
+  try { savedLook = localStorage.getItem('skybound.crt'); } catch {}
+  crt.setLook(crtParam === null ? savedLook ?? 'skybound' : crtParam || 'skybound');
   canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', 'Skybound game');
   canvas.setAttribute('aria-describedby', 'controls');
@@ -538,6 +548,7 @@ function init() {
     bolt.visible = false;
     scene.background.copy(skyBase);
     scene.fog.color.copy(skyBase);
+    game.dataset.level = level + 1;
     levelLabel.textContent = `LEVEL ${String(level + 1).padStart(2, '0')}${autoplay ? ' · AUTOPLAY' : ''}`;
     planFrame = 0;
     lastInput = IDLE;
@@ -700,7 +711,14 @@ function init() {
   });
   window.addEventListener('keyup', ({ code }) => keys.delete(code));
   window.addEventListener('keydown', (event) => {
-    if (event.code !== 'KeyM' || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.code === 'KeyC') {
+      const look = crt.setLook(CRT_LOOKS[(CRT_LOOKS.indexOf(crt.look) + 1) % CRT_LOOKS.length]);
+      try { localStorage.setItem('skybound.crt', look); } catch {}
+      status.textContent = look === 'off' ? 'Screen effect off.' : `Screen effect: ${look}.`;
+      return;
+    }
+    if (event.code !== 'KeyM') return;
     sound.unlock();
     setMuted(!sound.muted);
   });
@@ -716,6 +734,7 @@ function init() {
     const { clientWidth: width, clientHeight: height } = stage;
     if (!width || !height) return;
     renderer.setSize(width, height, false);
+    crt.setSize();
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
   }).observe(stage);
@@ -855,7 +874,7 @@ function init() {
     backdrop.group.position.set(camera.position.x, 0, camera.position.z);
     updateStorm(dt, rendered);
     if (soundscape) updateSoundscape();
-    renderer.render(scene, camera);
+    crt.render(scene, camera, time / 1000);
   });
 }
 

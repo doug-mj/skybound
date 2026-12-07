@@ -20,6 +20,8 @@ function ring(angle, radius) {
 // The great tree from the Spire, and the dead, burning tree the storm has struck. Both appear in more
 // than one level: the story runs from the living tree's crown, across the Jelly Drift, to the burning summit.
 const SPIRE_TREE = { kind: 'tree', radius: 1.6 };
+// The sunset the Spire climbs into, and the Jelly Drift sets off under.
+const DUSK_SKY = { background: 0xd98f86, hemisphere: [0xffc59a, 0x4b3a6e], sun: 0xffa865, clouds: 0xf6c1b0 };
 const STORM_TREE = { kind: 'deadTree', x: 0, z: 0, radius: 1.75, bottom: -10, top: 31.6, summit: true };
 
 export const levels = [
@@ -64,6 +66,9 @@ export const levels = [
     // Islands spiral counter-clockwise (seen from above) around a giant tree whose solid trunk
     // hides the route behind it and on the way back from the default camera.
     tower: { ...SPIRE_TREE, x: 0, z: 0, bottom: -8, top: 31 },
+    // Day turns to dusk as you climb, ready for the Jelly Drift. The route spirals up, so progress is height.
+    skyEnd: DUSK_SKY,
+    skyAlong: 'height',
     islands: [
       { x: 0, z: 6.4, top: 0, width: 5, depth: 3.4 },
       { ...ring(45, 4.6), top: 1.5, width: 2, depth: 2 },
@@ -109,7 +114,7 @@ export const levels = [
       description: 'Leave the great tree\'s crown and cross toward the burning tree on the horizon. Glowing sky jellies patrol the way. One touch sends you back to the start.',
       play: 'Into the dusk →',
     },
-    sky: { background: 0xd98f86, hemisphere: [0xffc59a, 0x4b3a6e], sun: 0xffa865, clouds: 0xf6c1b0 },
+    sky: DUSK_SKY,
     // The sky darkens into the storm as you near the portal (see `skyProgress`).
     skyEnd: { background: 0x1e1b29, hemisphere: [0x7a74a0, 0x120f1a], sun: 0xc0805e, clouds: 0x3a3548, fog: [15, 62], storm: true },
     // You set off from the crown of the Spire's tree: the start island sits in its canopy.
@@ -371,9 +376,11 @@ export function trunkAt(tower, y) {
   };
 }
 
-// How far (0–1) the player has come from the start island toward the portal, measured across the ground.
+// How far (0–1) the player has come from the start island toward the portal, measured across the ground
+// (or by height, for levels with `skyAlong: 'height'`).
 // It reaches 1 a little before the portal, so the last stretch is fully in the storm.
-export function skyProgress({ islands: [start], portal }, { x, z }) {
+export function skyProgress({ islands: [start], portal, skyAlong }, { x, y, z }) {
+  if (skyAlong === 'height') return Math.min(1, Math.max(0, (y - start.top) / (portal.top - start.top) / 0.85));
   const dx = portal.x - start.x;
   const dz = portal.z - start.z;
   return Math.min(1, Math.max(0, ((x - start.x) * dx + (z - start.z) * dz) / (dx * dx + dz * dz) / 0.85));
