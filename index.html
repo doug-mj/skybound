@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#102c39" />
+    <title>Skybound | A floating-island platformer</title>
+  </head>
+  <body>
+    <main class="game">
+      <div class="stage" id="stage"></div>
+      <header class="hud">
+        <div class="brand">
+          <p class="eyebrow" id="level-label">LEVEL 01</p>
+          <h1>Skybound</h1>
+        </div>
+        <div class="clock">
+          <span class="eyebrow">TIME</span>
+          <span id="timer">0:00.00</span>
+          <span class="best">BEST <span id="best-time">--:--.--</span></span>
+        </div>
+      </header>
+
+      <section class="panel" id="panel" aria-labelledby="panel-title">
+        <p class="eyebrow" id="panel-label">THE DRIFTING ISLES</p>
+        <h2 id="panel-title" tabindex="-1">Cross the sky.</h2>
+        <p id="panel-description">Leap between floating islands and reach the golden portal.</p>
+        <p class="panel-time" id="panel-time" hidden></p>
+        <button id="play" type="button">Start exploring <span aria-hidden="true">&rarr;</span></button>
+      </section>
+
+      <footer class="controls" id="controls">
+        <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</span>
+        <span><kbd>Space</kbd> Jump</span>
+        <span><kbd>Q</kbd> / <kbd>E</kbd> Rotate camera</span>
+        <span><kbd>R</kbd> Restart</span>
+      </footer>
+      <p class="visually-hidden" id="status" role="status"></p>
+      <noscript>Skybound needs JavaScript to run.</noscript>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
