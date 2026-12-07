@@ -23,6 +23,8 @@ const panelTime = document.querySelector('#panel-time');
 const coinCount = document.querySelector('#coin-count');
 const coinBadge = document.querySelector('#coin-badge');
 const coinCounter = document.querySelector('#coins');
+// How close (world units) a jelly or fire mote must be before you can hear it.
+const FOE_EARSHOT = 4.5;
 const records = createRecords(getBrowserStorage());
 const soundButton = document.querySelector('#sound');
 const sound = createSound();
@@ -568,18 +570,18 @@ function init() {
       handle.setLevel(1, 0.4);
       return handle;
     };
-    for (const point of giantTrees.flatMap(({ fires }) => fires)) placed('fire', point, { volume: 0.6 });
+    for (const point of giantTrees.flatMap(({ fires }) => fires)) placed('fire', point, { volume: 0.4 });
     placed('portal', { x: portal.x, y: portal.top + 1.1, z: portal.z }, { volume: 0.6 });
     // A low roar follows the burning hollow nearest the player, so it swells as you climb past the fires.
     const roarFrom = tower?.kind === 'deadTree' ? giantTrees[0].fires : [];
-    const roar = roarFrom.length ? add('roar', { volume: 0.5 }) : null;
+    const roar = roarFrom.length ? add('roar', { volume: 0.3 }) : null;
     roar?.setLevel(1, 0.4);
     soundscape = {
       shocks: charges.map(({ index }) => ({ index, loop: add('shock') })),
-      foes: enemies.map(enemy => placed(foe === 'mote' ? 'mote' : 'jelly', enemy, { volume: foe === 'mote' ? 0.9 : 0.6 })),
+      foes: enemies.map(() => add(foe === 'mote' ? 'mote' : 'jelly', { volume: foe === 'mote' ? 0.45 : 0.35 })),
       roar, roarFrom,
-      rain: add('rain', { spatial: false, volume: 0.09 }),
-      wind: add('wind', { spatial: false, volume: 0.18 }),
+      rain: add('rain', { spatial: false, volume: 0.05 }),
+      wind: add('wind', { spatial: false, volume: 0.12 }),
       stop() { for (const handle of loops) handle.stop(); },
     };
   }
@@ -829,7 +831,13 @@ function init() {
     for (const [index, { object, animate }] of foes.entries()) {
       const { x, y, z } = getEnemyAtTime(levels[level].enemies[index], rendered.time);
       object.position.set(x, y, z);
-      soundscape?.foes[index]?.setPosition(x, y, z);
+      const foeSound = soundscape?.foes[index];
+      if (foeSound) {
+        foeSound.setPosition(x, y, z);
+        // Silent until the foe is within a few units, then rising quickly as it closes in.
+        const near = Math.max(0, 1 - Math.hypot(x - rendered.x, y - rendered.y - 0.9, z - rendered.z) / FOE_EARSHOT);
+        foeSound.setLevel(near * near, 0.15);
+      }
       animate(time, index);
     }
     for (const [index, piece] of islandGroups.entries()) {

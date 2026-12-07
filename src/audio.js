@@ -12,9 +12,9 @@ const LOOP_SECONDS = { fire: 4, roar: 6, shock: 2, jelly: 2, mote: 2, portal: 4,
 export const RANGES = {
   fire: { ref: 2.5, max: 16 },
   roar: { ref: 4, max: 14 },
-  shock: { ref: 1.2, max: 8 },
-  jelly: { ref: 1, max: 7 },
-  mote: { ref: 1, max: 7 },
+  shock: { ref: 1, max: 6 },
+  jelly: { ref: 0.6, max: 4.5 },
+  mote: { ref: 0.6, max: 4.5 },
   portal: { ref: 1.5, max: 11 },
 };
 
@@ -43,7 +43,14 @@ export function createSound() {
     master.connect(limiter);
     musicBus = bus(0.3);
     sfxBus = bus(0.7);
-    ambienceBus = bus(0.8);
+    ambienceBus = bus(0.45);
+    // Ambience is all noise-based; a low-pass keeps it a soft rumble rather than a harsh hiss.
+    const soften = context.createBiquadFilter();
+    soften.type = 'lowpass';
+    soften.frequency.value = 1400;
+    soften.Q.value = 0.5;
+    soften.connect(ambienceBus);
+    ambienceBus = soften;
     noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
     const samples = noise.getChannelData(0);
     for (let index = 0; index < samples.length; index++) samples[index] = Math.random() * 2 - 1;
@@ -122,10 +129,10 @@ export function createSound() {
       oscillator.start(time);
       oscillator.stop(time + 0.22);
     } else if (kind === 's') {
-      burst(time, 0.13, { type: 'highpass', frequency: 1400, volume: volume * 0.45 }, destination);
+      burst(time, 0.1, { frequency: 1100, q: 0.9, volume: volume * 0.22 }, destination);
       voice(time, 190, 0.05, { wave: 'triangle', volume: volume * 0.8, pluck: true }, destination);
     } else {
-      burst(time, 0.04, { type: 'highpass', frequency: 7000, volume: volume * 0.22 }, destination);
+      burst(time, 0.03, { frequency: 4200, q: 1.2, volume: volume * 0.07 }, destination);
     }
   }
 
@@ -200,10 +207,10 @@ export function createSound() {
     },
     sting(t) {
       voice(t, 1400, 0.28, { wave: 'pulse12', volume: 0.5, slide: 180 }, sfxBus);
-      burst(t, 0.25, { frequency: 2400, q: 2, volume: 0.35 }, sfxBus);
+      burst(t, 0.18, { frequency: 1500, q: 2, volume: 0.12 }, sfxBus);
     },
     burn(t) {
-      burst(t, 0.55, { frequency: 500, to: 2600, q: 0.8, volume: 0.7, attack: 0.03 }, sfxBus);
+      burst(t, 0.45, { type: 'lowpass', frequency: 400, to: 1100, volume: 0.3, attack: 0.03 }, sfxBus);
       voice(t, 420, 0.35, { wave: 'pulse50', volume: 0.3, slide: 90 }, sfxBus);
     },
     shock(t) {
@@ -227,7 +234,7 @@ export function createSound() {
         oscillator.start(t);
         oscillator.stop(t + 0.75);
       }
-      burst(t, 0.6, { type: 'highpass', frequency: 3000, volume: 0.45 }, sfxBus);
+      burst(t, 0.35, { frequency: 1600, q: 1.5, volume: 0.12 }, sfxBus);
       voice(t, 1800, 0.5, { wave: 'pulse12', volume: 0.3, slide: 260 }, sfxBus);
     },
     win(t) {
@@ -252,7 +259,7 @@ export function createSound() {
     if (!context) return;
     const t = context.currentTime + distance / 40;
     const loudness = Math.min(1, 30 / distance) * (0.4 + strength * 0.6) * 0.5;
-    burst(t, 0.18, { frequency: 1600, q: 0.6, volume: 0.35 * loudness }, ambienceBus);
+    burst(t, 0.18, { frequency: 900, q: 0.6, volume: 0.15 * loudness }, ambienceBus);
     burst(t, 2.8, { type: 'lowpass', frequency: 320, to: 60, volume: 0.9 * loudness, attack: 0.05 }, ambienceBus);
     burst(t + 0.25, 2.2, { type: 'lowpass', frequency: 200, to: 50, volume: 0.6 * loudness, attack: 0.3 }, ambienceBus);
   }
@@ -371,7 +378,7 @@ function renderLoop(kind, length, rate) {
     for (let pop = 0; pop < count; pop++) {
       const at = Math.floor(Math.random() * length);
       const span = Math.floor(rate * (0.002 + Math.random() * size));
-      const loudness = 0.2 + Math.random() * 0.8;
+      const loudness = (0.2 + Math.random() * 0.8) * 0.35;
       for (let index = 0; index < span && at + index < length; index++) {
         const decay = Math.exp(-index / (span * 0.25));
         const white = Math.random() * 2 - 1;
@@ -389,7 +396,7 @@ function renderLoop(kind, length, rate) {
     switch (kind) {
       case 'fire': {
         const swell = 0.7 + 0.2 * Math.sin(TAU * 0.5 * t) + 0.1 * Math.sin(TAU * 1.25 * t + 1);
-        data[index] = brownNoise() * 5 * swell + hiss * 0.03;
+        data[index] = brownNoise() * 5 * swell;
         break;
       }
       case 'roar': {
@@ -402,7 +409,7 @@ function renderLoop(kind, length, rate) {
         let buzz = 0;
         for (let harmonic = 1; harmonic <= 9; harmonic += 2) buzz += Math.sin(TAU * 60 * harmonic * t) / harmonic;
         const flutter = 0.6 + 0.4 * Math.sin(TAU * 30 * t) * Math.sin(TAU * 7 * t);
-        data[index] = buzz * 0.35 * flutter + hiss * 0.08 * flutter;
+        data[index] = buzz * 0.35 * flutter + hiss * 0.015 * flutter;
         break;
       }
       case 'jelly': {
@@ -413,7 +420,7 @@ function renderLoop(kind, length, rate) {
       }
       case 'mote': {
         const flicker = 0.55 + 0.25 * Math.sin(TAU * 7.5 * t) + 0.2 * Math.sin(TAU * 13 * t + 2);
-        data[index] = hiss * 0.12 * flicker + brownNoise() * 3 * flicker;
+        data[index] = brownNoise() * 3 * flicker;
         break;
       }
       case 'portal': {
@@ -427,7 +434,7 @@ function renderLoop(kind, length, rate) {
       case 'rain':
         // A soft, muffled hush: low-passed noise rather than bright white noise.
         soft += (white - soft) * 0.12;
-        data[index] = soft * 0.6 + brownNoise() * 2;
+        data[index] = soft * 0.3 + brownNoise() * 3;
         break;
       case 'wind': {
         const gust = 0.5 + 0.35 * Math.sin(TAU * 0.25 * t) + 0.15 * Math.sin(TAU * 0.75 * t + 2);
@@ -436,10 +443,11 @@ function renderLoop(kind, length, rate) {
       }
     }
   }
-  if (kind === 'fire') pops(Math.round(length / rate * 14), 0.012);
-  if (kind === 'shock') pops(Math.round(length / rate * 30), 0.006);
-  if (kind === 'mote') pops(Math.round(length / rate * 10), 0.008);
-  if (kind === 'rain') pops(Math.round(length / rate * 25), 0.003, 0.4);
+  // Occasional soft crackles; tone-heavy so they read as pops rather than static.
+  if (kind === 'fire') pops(Math.round(length / rate * 6), 0.012, 0.3);
+  if (kind === 'shock') pops(Math.round(length / rate * 12), 0.006, 0.6);
+  if (kind === 'mote') pops(Math.round(length / rate * 4), 0.008, 0.3);
+  if (kind === 'rain') pops(Math.round(length / rate * 12), 0.003, 0.4);
   let peak = 0;
   for (const sample of data) peak = Math.max(peak, Math.abs(sample));
   if (peak > 0) for (let index = 0; index < length; index++) data[index] *= 0.9 / peak;
