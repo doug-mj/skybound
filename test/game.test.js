@@ -108,6 +108,20 @@ test('walking off an edge respawns the explorer with progress and velocity reset
   assert.deepEqual(player, createPlayer());
 });
 
+test('coins are collected on touch and kept through a fall back to the start', () => {
+  const player = createPlayer();
+  const coin = levels[0].coins[0];
+  const target = { x: islands[coin.on].x + coin.x, z: islands[coin.on].z + coin.z };
+  for (let frame = 0; frame < 240 && !player.coins; frame++) {
+    stepPlayer(player, { x: (target.x - player.x) * 10, z: (target.z - player.z) * 10, jump: false });
+  }
+  assert.equal(player.coins, 1);
+  let result;
+  for (let frame = 0; frame < 240 && result !== 'respawn'; frame++) result = stepPlayer(player, { ...still, x: -1 });
+  assert.equal(result, 'respawn');
+  assert.deepEqual(player, { ...createPlayer(), coins: 1 });
+});
+
 test('pressing jump again in midair does not add height', () => {
   const player = createPlayer();
   const control = createPlayer();

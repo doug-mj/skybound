@@ -11,13 +11,17 @@
       <div class="stage" id="stage"></div>
       <header class="hud">
         <div class="brand">
-          <p class="eyebrow" id="level-label">LEVEL 01</p>
+          <p class="eyebrow level-line">
+            <span id="level-label">LEVEL 01</span>
+            <span class="coin coin-badge" id="coin-badge" role="img" aria-label="All coins collected" title="All coins collected" hidden></span>
+          </p>
           <h1>Skybound</h1>
         </div>
         <div class="clock">
           <span class="eyebrow">TIME</span>
           <span id="timer">0:00.00</span>
           <span class="best">BEST <span id="best-time">--:--.--</span></span>
+          <span class="coins"><span class="coin" aria-hidden="true"></span> <span id="coin-count">0 / 0</span><span class="visually-hidden"> coins</span></span>
         </div>
       </header>
 

@@ -32,6 +32,19 @@ test('only faster runs replace the stored best, per level, and persist across se
   assert.equal(reloaded.best('The Drifting Isles'), 20);
 });
 
+test('the most coins collected in a run is kept per level, separately from times', () => {
+  const storage = memoryStorage();
+  const records = createRecords(storage);
+  assert.equal(records.bestCoins('The Spire'), 0);
+  assert.equal(records.submitCoins('The Spire', 5), 5);
+  assert.equal(records.submitCoins('The Spire', 3), 5);
+  assert.equal(records.submitCoins('The Spire', 8), 8);
+  assert.equal(createRecords(storage).bestCoins('The Spire'), 8);
+  assert.equal(records.best('The Spire'), null);
+  assert.equal(createRecords(memoryStorage({ 'skybound.bestCoins': '{"The Spire":"all"}' })).bestCoins('The Spire'), 0);
+  assert.equal(createRecords(null).submitCoins('The Spire', 4), 4);
+});
+
 test('missing, corrupt, or failing storage never breaks the game', () => {
   const corrupt = createRecords(memoryStorage({ 'skybound.bestTimes': '{not json' }));
   assert.equal(corrupt.best('The Spire'), null);

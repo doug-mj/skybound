@@ -2,28 +2,56 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Frustum, Matrix4, PerspectiveCamera, Ray, Vector3 } from 'three';
 import { createCameraRig, ROTATE_KEYS } from '../src/camera.js';
-import { createPlayer, getEnemyAtTime, getGoalIsland, levels, stepPlayer } from '../src/game.js';
-import { analyseJump } from './solver.js';
+import { createPlayer, getEnemyAtTime, getGoalIsland, getIslandAtTime, isShocking, levels, stepPlayer } from '../src/game.js';
+import { analyseJump, canCollectCoin, planFastestRun } from '../src/solver.js';
 
 const spire = levels[1];
 const drift = levels[2];
 const storm = levels[3];
 
 // Solve each level's main route once; several tests reuse the landing states and success rates.
+// `shocks: false` solves it with the charged islands switched off.
 const climbs = new Map();
-function climb(level) {
-  if (!climbs.has(level)) {
-    const states = [createPlayer(level)];
-    const rates = [1];
-    for (let target = 1; target <= getGoalIsland(levels[level]); target++) {
-      const { landed, successRate } = analyseJump(states.at(-1), target);
-      assert.ok(landed, `level ${level + 1} island ${target} should be reachable`);
+function climb(level, { shocks = true } = {}) {
+  const key = `${level}:${shocks}`;
+  if (!climbs.has(key)) {
+    const { islands } = levels[level];
+    const saved = islands.map(island => island.shock);
+    if (!shocks) for (const island of islands) delete island.shock;
+    try {
+      const states = [createPlayer(level)];
+      const rates = [1];
+      for (let target = 1; target <= getGoalIsland(levels[level]); target++) {
+        const { landed, successRate } = analyseJump(states.at(-1), target);
+        assert.ok(landed, `level ${level + 1} island ${target} should be reachable`);
+        states.push(landed);
+        rates.push(successRate);
+      }
+      climbs.set(key, { states, rates });
+    } finally {
+      for (const [index, shock] of saved.entries()) if (shock) islands[index].shock = shock;
+    }
+  }
+  return climbs.get(key);
+}
+
+// Solve each Storm Crown shortcut once, from the main-route landing at its start.
+const shortcutClimbs = new Map();
+function shortcutClimb({ from, via, to }) {
+  if (!shortcutClimbs.has(from)) {
+    let player = climb(3).states[from];
+    const states = [];
+    const rates = [];
+    for (const target of [...via, to]) {
+      const { landed, successRate } = analyseJump(player, target);
+      assert.ok(landed, `shortcut ${from}→${to} should reach island ${target}`);
       states.push(landed);
       rates.push(successRate);
+      player = landed;
     }
-    climbs.set(level, { states, rates });
+    shortcutClimbs.set(from, { states, rates });
   }
-  return climbs.get(level);
+  return shortcutClimbs.get(from);
 }
 
 const timingJumps = level => climb(level).rates.flatMap((rate, target) => (rate < 0.9 ? [target] : []));
@@ -40,6 +68,17 @@ test('every level can be completed with real jumps, and the Spire needs well-tim
   assert.ok(timingJumps(2).length >= 8, `Jelly Drift jumps that need timing: ${timingJumps(2)}`);
 });
 
+test('autoplay plans replay to a win on every level, taking Storm Crown shortcuts when faster', () => {
+  for (const level of levels.keys()) {
+    const plan = planFastestRun(level);
+    assert.ok(plan, `level ${level + 1} should have an autoplay plan`);
+    const player = createPlayer(level);
+    const events = plan.map(input => stepPlayer(player, input)).filter(Boolean);
+    assert.deepEqual(events, ['win'], `level ${level + 1} replay events`);
+    if (level === 3) assert.ok(plan.length * 0.0083 < climb(3).states.at(-1).time, 'shortcuts should beat the main route');
+  }
+});
+
 test('the Storm Crown main route combines moving islands, jellies, and timing', () => {
   assert.ok(storm.tower && storm.enemies.length >= 10);
   assert.ok(storm.islands.filter(island => island.motion && !island.shortcut).length >= 4);
@@ -47,21 +86,92 @@ test('the Storm Crown main route combines moving islands, jellies, and timing', 
 });
 
 test('each Storm Crown shortcut is quicker but harder than the main route it skips', () => {
-  const { states, rates } = climb(3);
-  for (const { from, via, to } of storm.shortcuts) {
+  // Charged islands make the main route slower (you wait them out) rather than harder to jump,
+  // so compare against how hard its jumps are with the charge off.
+  const { rates } = climb(3, { shocks: false });
+  for (const shortcut of storm.shortcuts) {
+    const { from, via, to } = shortcut;
     assert.ok(via.every(index => storm.islands[index].shortcut));
-    let player = states[from];
-    const shortcutRates = [];
-    for (const target of [...via, to]) {
-      const { landed, successRate } = analyseJump(player, target);
-      assert.ok(landed, `shortcut ${from}→${to} should reach island ${target}`);
-      shortcutRates.push(successRate);
-      player = landed;
-    }
+    const { rates: shortcutRates } = shortcutClimb(shortcut);
     const skipped = rates.slice(from + 1, to + 1);
     assert.ok(shortcutRates.length <= skipped.length / 2, `shortcut ${from}→${to} jumps: ${shortcutRates.length}`);
     assert.ok(Math.min(...shortcutRates) < Math.min(...skipped),
       `shortcut ${from}→${to} hardest ${Math.min(...shortcutRates)} vs main ${Math.min(...skipped)}`);
+  }
+});
+
+test('charged Storm Crown islands shock on a steady cycle with a long safe window', () => {
+  const charged = storm.islands.flatMap((island, index) => (island.shock ? [index] : []));
+  assert.ok(charged.length >= 3, `charged islands: ${charged}`);
+  for (const index of charged) {
+    const island = storm.islands[index];
+    assert.ok(!island.shortcut && index > 0 && index < getGoalIsland(storm));
+    const { period, duration } = island.shock;
+    assert.ok(period - duration >= 1.5, `island ${index} safe window: ${period - duration}s`);
+    const live = time => isShocking(island, time);
+    for (let time = 0; time < 9; time += 0.05) assert.equal(live(time), live(time + period));
+  }
+});
+
+test('standing on a charged island while it shocks sends the player back to the start', () => {
+  const index = storm.islands.findIndex(island => island.shock);
+  const island = storm.islands[index];
+  let time = 0;
+  while (isShocking(island, time)) time += 0.01;
+  const player = { ...createPlayer(3), time, x: island.x, y: island.top, z: island.z, island: index };
+  let result = null;
+  for (let frame = 0; frame < 4 / 0.0083 && !result; frame++) result = stepPlayer(player, { x: 0, z: 0, jump: false });
+  assert.equal(result, 'shock');
+  assert.deepEqual(player, createPlayer(3));
+});
+
+test('charged islands slow the Storm Crown main route without making it a precision test', () => {
+  const charged = climb(3);
+  const uncharged = climb(3, { shocks: false });
+  assert.ok(charged.states.at(-1).time > uncharged.states.at(-1).time + 1,
+    `climb ${charged.states.at(-1).time}s with shocks vs ${uncharged.states.at(-1).time}s without`);
+  for (const [index, island] of storm.islands.entries()) {
+    if (island.shock) assert.ok(charged.rates[index] >= 0.3, `landing on charged island ${index}: ${charged.rates[index]}`);
+  }
+});
+
+test('every coin can be collected without dying, and coins between islands need a jump', () => {
+  for (const [level, { coins, islands, shortcuts = [] }] of levels.entries()) {
+    const goal = getGoalIsland(levels[level]);
+    const landings = new Map(climb(level).states.map((state, island) => [island, state]));
+    for (const shortcut of shortcuts) {
+      for (const [step, state] of shortcutClimb(shortcut).states.entries()) {
+        landings.set([...shortcut.via, shortcut.to][step], state);
+      }
+    }
+    const coinIslands = new Set(coins.filter(coin => !coin.between).map(coin => coin.on));
+    assert.ok(coins.length >= 5 && coinIslands.size < islands.length, `level ${level + 1} should leave some islands without coins`);
+    for (const [index, coin] of coins.entries()) {
+      // Coins on the goal island are approached from the island before it, so the portal doesn't end the run first.
+      const [from, to] = coin.between ?? [coin.on === goal ? goal - 1 : coin.on, coin.on];
+      assert.ok(canCollectCoin(landings.get(from), index, to), `level ${level + 1} coin ${index} should be collectable`);
+      if (!coin.between) continue;
+      // A standing player's body reaches 1.2 up plus the coin radius; check every island over time.
+      for (const island of islands) {
+        for (let time = 0; time < 7; time += 0.05) {
+          const { x, z, top, width, depth } = getIslandAtTime(island, time);
+          const gap = Math.hypot(Math.max(0, Math.abs(coin.x - x) - width / 2 - 0.24),
+            Math.max(0, Math.abs(coin.z - z) - depth / 2 - 0.24), Math.max(0, coin.y - top - 1.2));
+          assert.ok(coin.y < top || gap > 0.7, `level ${level + 1} coin ${index} can be reached without jumping`);
+        }
+      }
+    }
+    assert.ok(coins.some(coin => coin.between) && coins.some(coin => !coin.between && coin.y > 1),
+      `level ${level + 1} should mix mid-jump and off-edge coins`);
+  }
+});
+
+test('the Storm Crown has coins on its main route and on every shortcut', () => {
+  const onIsland = coin => coin.on ?? coin.between[1];
+  for (const { from, via, to } of storm.shortcuts) {
+    assert.ok(storm.coins.some(coin => via.includes(onIsland(coin))), `shortcut ${from}→${to} coins`);
+    const skipped = Array.from({ length: to - from - 1 }, (_, index) => from + 1 + index);
+    assert.ok(storm.coins.some(coin => skipped.includes(onIsland(coin))), `main route ${from}→${to} coins`);
   }
 });
 

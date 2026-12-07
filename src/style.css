@@ -25,6 +25,7 @@ p, h1, h2 { margin: 0; }
 .stage canvas { display: block; width: 100%; height: 100%; }
 .stage::after { content: ''; position: absolute; inset: 0; background: #ff5fa8; opacity: 0; pointer-events: none; }
 .stage.hit::after { animation: sting 0.45s ease-out; }
+.stage.shock::after { background: #9fe3ff; animation: sting 0.5s ease-out; }
 @keyframes sting { from { opacity: 0.35; } to { opacity: 0; } }
 .stage canvas:focus-visible { outline: 3px solid #102c39; outline-offset: -4px; }
 
@@ -34,6 +35,16 @@ p, h1, h2 { margin: 0; }
 .brand, .clock { padding: 0.65rem 0.85rem; border-radius: 0.75rem; }
 .clock { display: grid; justify-items: end; gap: 0.15rem; min-width: 8.5rem; text-align: right; }
 #timer { font-size: 1.5rem; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.level-line { display: flex; align-items: center; gap: 0.4rem; }
+.coin {
+  display: inline-block; width: 0.85em; height: 0.85em; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff6c4, #f6c443 45%, #c4840f);
+  box-shadow: inset 0 0 0 0.12em #e2a62a; vertical-align: -0.12em;
+}
+.coin-badge { width: 1.1em; height: 1.1em; }
+.coins { font-size: 0.85rem; font-weight: 750; color: #ffe08a; font-variant-numeric: tabular-nums; }
+.coins.got { animation: coin-pop 0.35s ease-out; }
+@keyframes coin-pop { from { transform: scale(1.3); } to { transform: scale(1); } }
 .best { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; color: #ffd47e; font-variant-numeric: tabular-nums; }
 .panel .panel-time { margin-top: 0.8rem; color: #ffd47e; font-weight: 700; font-variant-numeric: tabular-nums; }
 .eyebrow { font-size: 0.68rem; font-weight: 750; letter-spacing: 0.15em; color: #b4ded7; }

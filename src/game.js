@@ -8,6 +8,9 @@ const FALL_LIMIT = -10;
 const BODY_RADIUS = 0.3;
 const BODY_BOTTOM = 0.25;
 const BODY_TOP = 1.2;
+export const COIN_RADIUS = 0.4;
+// Charged islands flicker for this many seconds before they shock.
+const SHOCK_WARNING = 0.6;
 
 function ring(angle, radius) {
   const radians = angle * Math.PI / 180;
@@ -28,6 +31,16 @@ export const levels = [
       { x: -1.9, z: -16.8, top: 5.8, width: 4.4, depth: 4.2, color: 0xe9a4ae,
         motion: { x: 0.7, y: 0.25, period: 6.5, phase: 3.6 } },
       { x: 0, z: -22, top: 7.3, width: 6.2, depth: 5.5, color: 0x9dd6aa },
+    ],
+    // Coins either ride an island (`on`, with x/y/z offsets from its centre and surface) or hang at a
+    // fixed point between two islands (`between` names the jump they sit on, for the tests).
+    coins: [
+      { on: 0, x: -2.2, y: 0.7, z: 0.8 },
+      { x: 0, y: 3.6, z: -1.2, between: [0, 1] },
+      { on: 2, x: 1.4, y: 0.7, z: 1.4 },
+      { on: 3, x: -2.9, y: 1.8, z: 0 },
+      { x: -1, y: 8, z: -14.6, between: [3, 4] },
+      { on: 5, x: 2.4, y: 0.7, z: 1.8 },
     ],
     portal: { x: 0, z: -23.4, top: 7.3, facing: 0 },
   },
@@ -65,6 +78,16 @@ export const levels = [
         motion: { z: 0.9, y: 0.35, period: 3, phase: 2 } },
       { ...ring(315, 5.6), top: 24.9, width: 1.4, depth: 1.4, color: 0x9dd6aa },
       { x: 0.6, z: 6, top: 26.8, width: 3.6, depth: 2.8, color: 0xffca7b },
+    ],
+    coins: [
+      { on: 0, x: -1.6, y: 0.7, z: 0.8 },
+      { ...ring(112.5, 4.3), y: 6.3, between: [2, 3] },
+      { ...ring(202.5, 4.4), y: 9.4, between: [4, 5] },
+      { on: 8, x: 0, y: 1.8, z: 1.7 },
+      { ...ring(112.5, 4.85), y: 19.4, between: [10, 11] },
+      { on: 13, x: -0.4, y: 0.7, z: -0.4 },
+      { x: -1.7, y: 28.8, z: 5, between: [15, 16] },
+      { on: 16, x: -1.3, y: 0.7, z: -0.9 },
     ],
     portal: { x: 1.4, z: 6, top: 26.8, facing: Math.PI / 2 },
   },
@@ -110,6 +133,16 @@ export const levels = [
       { x: 2.4, y: 15.6, z: -20.1, radius: 0.5, path: { z: 1.3, period: 3.2, phase: 0 } },
       { x: 2.2, y: 17.8, z: -25.1, radius: 0.5, path: { y: 1.2, period: 2.6, phase: 2.5 } },
       { x: -3.4, y: 20.4, z: -28.6, radius: 0.5, path: { x: 1.6, z: 1.6, y: 0.2, period: 5, phase: 3, orbit: true } },
+    ],
+    coins: [
+      { on: 0, x: 1.8, y: 0.7, z: 1.2 },
+      { x: -3.2, y: 4.8, z: -4.1, between: [1, 2] },
+      { on: 3, x: 0, y: 1.8, z: -1.7 },
+      { x: 2.6, y: 10.3, z: -12.7, between: [5, 6] },
+      { on: 7, x: -0.5, y: 0.7, z: 0.5 },
+      { x: -1.2, y: 15.6, z: -18.9, between: [8, 9] },
+      { on: 10, x: 1.6, y: 1.8, z: 0 },
+      { on: 13, x: 1.2, y: 0.7, z: 0.9 },
     ],
     portal: { x: -3.4, z: -29.6, top: 19.6, facing: 0 },
   },
@@ -190,9 +223,32 @@ export const levels = [
       { x: 6.1, y: 23.6, z: -5.7, radius: 0.5, path: { y: 1.3, period: 2.4, phase: 2 } },
       { x: 3.4, y: 29.6, z: -6, radius: 0.5, path: { x: 1.2, period: 2.6, phase: 0 } },
     ],
+    // Coins sit on both the main route and the shortcuts, so collecting them all means climbing twice.
+    coins: [
+      { on: 0, x: -1.8, y: 0.7, z: 0.9 },
+      { ...ring(157.5, 4.6), y: 7.8, between: [3, 4] },
+      { on: 6, x: -0.5, y: 0.7, z: 0.5 },
+      { on: 8, x: 0, y: 1.8, z: 1.9 },
+      { ...ring(247.5, 5), y: 23.2, between: [13, 14] },
+      { on: 16, x: 0.6, y: 0.7, z: -0.5 },
+      { on: 19, x: -1.2, y: 0.7, z: 1.2 },
+      { ...ring(85, 8.3), y: 12, between: [20, 21] },
+      { on: 22, x: 1.09, y: 1.8, z: -0.51 },
+      { ...ring(189, 8.2), y: 13.8, between: [23, 24] },
+      { on: 25, x: 0.3, y: 0.7, z: 0.3 },
+      { ...ring(132, 8.6), y: 25, between: [26, 27] },
+      { on: 28, x: 0.3, y: 0.7, z: -0.3 },
+    ],
     portal: { x: 3.96, z: -3.96, top: 30, facing: -Math.PI / 4 },
   },
 ];
+
+// Storm-charged main-route islands: on a fixed cycle they arc with electricity for `duration`
+// seconds out of every `period`, starting `offset` seconds into the run.
+const STORM_SHOCKS = { 6: 1, 9: 2, 12: 0, 16: 1.5 };
+for (const [index, offset] of Object.entries(STORM_SHOCKS)) {
+  levels[3].islands[index].shock = { period: 3, duration: 1, offset };
+}
 
 export function getIslandAtTime(island, time) {
   if (!island.motion) return island;
@@ -217,10 +273,42 @@ export function getEnemyAtTime(enemy, time) {
   };
 }
 
-export function touchesEnemy(player, enemy) {
-  const bodyY = Math.min(Math.max(enemy.y, player.y + BODY_BOTTOM), player.y + BODY_TOP);
-  return Math.hypot(enemy.x - player.x, enemy.y - bodyY, enemy.z - player.z) < enemy.radius + BODY_RADIUS;
+// Seconds into the island's shock cycle; the shock is live for the first `duration` seconds.
+function shockPhase({ period, duration, offset = 0 }, time) {
+  return (((time - offset) % period) + period) % period;
 }
+
+export function isShocking(island, time) {
+  return Boolean(island.shock) && shockPhase(island.shock, time) < island.shock.duration;
+}
+
+// 0 when idle, rising to 1 over the last `warning` seconds before the shock turns on.
+export function shockWarning(island, time, warning = SHOCK_WARNING) {
+  if (!island.shock) return 0;
+  const untilShock = island.shock.period - shockPhase(island.shock, time);
+  return untilShock < warning ? 1 - untilShock / warning : 0;
+}
+
+function touchesBody(player, { x, y, z }, radius) {
+  const bodyY = Math.min(Math.max(y, player.y + BODY_BOTTOM), player.y + BODY_TOP);
+  return Math.hypot(x - player.x, y - bodyY, z - player.z) < radius + BODY_RADIUS;
+}
+
+export function touchesEnemy(player, enemy) {
+  return touchesBody(player, enemy, enemy.radius);
+}
+
+export function getCoinAtTime(level, coin, time) {
+  if (coin.on === undefined) return coin;
+  const island = getIslandAtTime(levels[level].islands[coin.on], time);
+  return { ...coin, x: island.x + coin.x, y: island.top + coin.y, z: island.z + coin.z };
+}
+
+export const countCoins = mask => {
+  let count = 0;
+  for (let bits = mask; bits; bits &= bits - 1) count++;
+  return count;
+};
 
 // The portal stands on the last main-route island; shortcut islands are listed after it.
 export function getGoalIsland({ islands }) {
@@ -238,6 +326,8 @@ export function createPlayer(level = 0) {
     vy: 0,
     island: 0,
     reached: 0,
+    // Bitmask of collected coins (by index in the level's `coins`).
+    coins: 0,
     won: false,
   };
 }
@@ -266,7 +356,7 @@ export function interpolateState(previous, current, alpha, out = {}) {
 export function stepPlayer(player, { x, z, jump }, dt = STEP) {
   if (player.won) return null;
 
-  const { islands, portal, tower, enemies = [] } = levels[player.level];
+  const { islands, portal, tower, enemies = [], coins = [] } = levels[player.level];
   const previousIslands = islands.map(island => getIslandAtTime(island, player.time));
   player.time += dt;
   const currentIslands = islands.map(island => getIslandAtTime(island, player.time));
@@ -312,14 +402,20 @@ export function stepPlayer(player, { x, z, jump }, dt = STEP) {
     }
   }
 
-  if (enemies.some(enemy => touchesEnemy(player, getEnemyAtTime(enemy, player.time)))) {
-    Object.assign(player, createPlayer(player.level));
-    return 'hit';
+  for (const [index, coin] of coins.entries()) {
+    if (!(player.coins & (1 << index)) && touchesBody(player, getCoinAtTime(player.level, coin, player.time), COIN_RADIUS)) {
+      player.coins |= 1 << index;
+    }
   }
-  if (player.y < FALL_LIMIT) {
-    Object.assign(player, createPlayer(player.level));
-    return 'respawn';
-  }
+
+  // Back to the start, keeping the coins collected so far this run.
+  const restart = (event) => {
+    Object.assign(player, createPlayer(player.level), { coins: player.coins });
+    return event;
+  };
+  if (player.island !== null && isShocking(islands[player.island], player.time)) return restart('shock');
+  if (enemies.some(enemy => touchesEnemy(player, getEnemyAtTime(enemy, player.time)))) return restart('hit');
+  if (player.y < FALL_LIMIT) return restart('respawn');
   if (player.island === getGoalIsland(levels[player.level]) && Math.hypot(player.x - portal.x, player.z - portal.z) < 0.85) {
     player.won = true;
     return 'win';
