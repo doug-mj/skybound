@@ -68,6 +68,7 @@ p, h1, h2 { margin: 0; }
 .brand, .clock { padding: 0.65rem 0.85rem; border-radius: 0.75rem; }
 .clock { display: grid; justify-items: end; gap: 0.15rem; min-width: 8.5rem; text-align: right; }
 #timer { font-size: 1.5rem; font-weight: 400; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+#timer .digit { display: inline-block; width: 0.75em; text-align: center; }
 .level-line { display: flex; align-items: center; gap: 0.6rem; }
 .coin {
   display: inline-block; width: 0.85em; height: 0.85em; border-radius: 50%;

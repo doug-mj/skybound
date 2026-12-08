@@ -27,6 +27,16 @@ const panelTime = document.querySelector('#panel-time');
 const coinCount = document.querySelector('#coin-count');
 const coinBadge = document.querySelector('#coin-badge');
 const coinCounter = document.querySelector('#coins');
+// Silkscreen has no tabular figures, so each digit gets its own fixed-width cell to keep the timer still.
+function showTimer(text) {
+  if (timer.textContent === text) return;
+  timer.replaceChildren(...[...text].map(char => {
+    const cell = document.createElement('span');
+    cell.textContent = char;
+    if (/\d/.test(char)) cell.className = 'digit';
+    return cell;
+  }));
+}
 // How close (world units) a jelly or fire mote must be before you can hear it.
 const FOE_EARSHOT = 4.5;
 const records = createRecords(getBrowserStorage());
@@ -47,7 +57,7 @@ function init() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  // CRT screen look, `skybound` by default: `?crt=arcade` (or `?crt=off`, etc.) picks one, C cycles looks, and the choice is remembered.
+  // CRT screen look, on by default: `?crt=off` turns it off, C toggles it, and the choice is remembered.
   const crt = createCRT(renderer);
   const crtParam = new URLSearchParams(location.search).get('crt');
   let savedLook = null;
@@ -500,7 +510,7 @@ function init() {
   let runTime = 0;
 
   function showTimes() {
-    timer.textContent = formatTime(runTime);
+    showTimer(formatTime(runTime));
     const best = records.best(levels[level].name);
     bestTime.textContent = best === null ? '--:--.--' : formatTime(best);
   }
@@ -715,7 +725,7 @@ function init() {
     if (event.code === 'KeyC') {
       const look = crt.setLook(CRT_LOOKS[(CRT_LOOKS.indexOf(crt.look) + 1) % CRT_LOOKS.length]);
       try { localStorage.setItem('skybound.crt', look); } catch {}
-      status.textContent = look === 'off' ? 'Screen effect off.' : `Screen effect: ${look}.`;
+      status.textContent = look === 'off' ? 'Screen effect off.' : 'Screen effect on.';
       return;
     }
     if (event.code !== 'KeyM') return;
@@ -824,7 +834,7 @@ function init() {
         if (moving) face(Math.atan2(-lastInput.x, -lastInput.z), dt);
       }
       const shown = formatTime(runTime);
-      if (timer.textContent !== shown) timer.textContent = shown;
+      showTimer(shown);
     }
 
     interpolateState(previous, player, accumulator / STEP, rendered);

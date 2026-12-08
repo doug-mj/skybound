@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 // Vendored from https://github.com/fracturelabsgames/three-crt-screen (MIT, commit 88adb9f); it isn't on npm.
-import { createCRTMaterial, CRT_DEFAULTS, CRT_PRESETS, setCRT, updateCRT } from './vendor/three-crt-screen/crt-screen.js';
+import { createCRTMaterial, CRT_DEFAULTS, setCRT, updateCRT } from './vendor/three-crt-screen/crt-screen.js';
 
 // A well-kept 90s TV: sharp, converged picture, soft scan lines, a fine aperture grille and a gentle curve.
 // No colour fringing, smear, glitches, static or rolls (they read as a double image and can hide a jump).
@@ -13,9 +13,8 @@ const SKYBOUND = {
   glitch: 0, vRoll: 0, deadBlocks: 0, rgbSplit: 0.0003, rgbJitter: 0, bleed: 0.06, glow: 0.18, hWobble: 0,
 };
 
-// The order C cycles through. The library's own looks are included so you can compare.
-export const CRT_LOOKS = ['off', 'skybound', 'arcade', 'crtTV', 'vhs', 'clean', 'broken'];
-// Scan lines for looks that don't pick their own resolution.
+// C toggles between these.
+export const CRT_LOOKS = ['off', 'skybound'];
 const LINES = 270;
 
 // Renders the scene into a texture, then draws that texture full-screen through the CRT material.
@@ -32,17 +31,16 @@ export function createCRT(renderer) {
   let aspect = 1;
 
   function fitResolution() {
-    const preset = CRT_PRESETS[look] ?? {};
-    const lines = preset.resY ?? LINES;
-    setCRT(material, { resY: lines, resX: preset.resX ?? Math.round(lines * aspect) });
+    setCRT(material, { resY: LINES, resX: Math.round(LINES * aspect) });
   }
 
   return {
     get look() { return look; },
     setLook(name) {
-      look = CRT_LOOKS.includes(name) ? name : 'off';
+      // Anything but 'off' (including looks saved by older versions) is the skybound look.
+      look = name === 'off' ? 'off' : 'skybound';
       if (look === 'off') return look;
-      setCRT(material, { ...CRT_DEFAULTS, ...(look === 'skybound' ? SKYBOUND : CRT_PRESETS[look]), fit: 2 });
+      setCRT(material, { ...CRT_DEFAULTS, ...SKYBOUND, fit: 2 });
       fitResolution();
       return look;
     },

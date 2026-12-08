@@ -36,7 +36,7 @@ All audio is synthesized in the browser with the Web Audio API ([`src/audio.js`]
 
 ## Screen effect
 
-A CRT look (on by default) from [three-crt-screen](https://github.com/fracturelabsgames/three-crt-screen) (MIT, vendored in [`src/vendor/three-crt-screen`](src/vendor/three-crt-screen) because it isn't on npm). The scene renders into a texture, which is drawn full-screen through the CRT material ([`src/crt.js`](src/crt.js)). It starts on `skybound` (soft scan lines and a slight curve, with no glitches or static that could hide a jump). Press **C** to cycle: off, `skybound`, then the library's `arcade`, `crtTV`, `vhs`, `clean`, and `broken` presets. Your choice is saved under `skybound.crt`; open the page with `?crt=off` or `?crt=arcade` to pick one directly. The HUD is HTML, so it stays crisp on top.
+A CRT look (on by default) from [three-crt-screen](https://github.com/fracturelabsgames/three-crt-screen) (MIT, vendored in [`src/vendor/three-crt-screen`](src/vendor/three-crt-screen) because it isn't on npm). The scene renders into a texture, which is drawn full-screen through the CRT material ([`src/crt.js`](src/crt.js)). The `skybound` look has soft scan lines and a slight curve, with no glitches or static that could hide a jump. Press **C** to turn it on or off; the choice is saved under `skybound.crt`, and `?crt=off` turns it off for one visit. The HUD is HTML, so it stays crisp on top.
 
 ## Make it yours
 
